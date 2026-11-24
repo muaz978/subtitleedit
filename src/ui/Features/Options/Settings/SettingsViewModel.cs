@@ -258,6 +258,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _showUpDownDuration;
     [ObservableProperty] private bool _showUpDownLabels;
     [ObservableProperty] private bool _showTimeCodeModeInStatusBar;
+    [ObservableProperty] private bool _showVideoOffsetInStatusBar;
 
     public IReadOnlyList<ToolbarSettingItem> ToolbarItems { get; } = ToolbarSettingItem.CreateItems();
 
@@ -1068,6 +1069,7 @@ public partial class SettingsViewModel : ObservableObject
         GridAlternatingRowColorDark = appearance.GridAlternatingRowColorDark.FromHexToColor();
         ShowUpDownStartTime = appearance.ShowUpDownStartTime;
         ShowTimeCodeModeInStatusBar = appearance.ShowTimeCodeModeInStatusBar;
+        ShowVideoOffsetInStatusBar = appearance.ShowVideoOffsetInStatusBar;
         ShowUpDownEndTime = appearance.ShowUpDownEndTime;
         ShowUpDownDuration = appearance.ShowUpDownDuration;
         ShowUpDownLabels = appearance.ShowUpDownLabels;
@@ -1987,6 +1989,7 @@ public partial class SettingsViewModel : ObservableObject
         appearance.GridAlternatingRowColorDark = GridAlternatingRowColorDark.FromColorToHex();
         appearance.ShowUpDownStartTime = ShowUpDownStartTime;
         appearance.ShowTimeCodeModeInStatusBar = ShowTimeCodeModeInStatusBar;
+        appearance.ShowVideoOffsetInStatusBar = ShowVideoOffsetInStatusBar;
         appearance.ShowUpDownEndTime = ShowUpDownEndTime;
         appearance.ShowUpDownDuration = ShowUpDownDuration;
         appearance.ShowUpDownLabels = ShowUpDownLabels;
@@ -3445,19 +3448,7 @@ public partial class SettingsViewModel : ObservableObject
             vm => vm.SetIsExport(true));
     }
 
-    public void OnKeyDown(KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape)
-        {
-            e.Handled = true;
-            Window?.Close();
-        }
-        else if (UiUtil.IsHelp(e))
-        {
-            e.Handled = true;
-            UiUtil.ShowHelp("features/settings");
-        }
-    }
+    public void OnKeyDown(KeyEventArgs e) => UiUtil.CloseOnEscapeOrShowHelp(e, Window, "features/settings");
 
     /// <summary>
     /// Runs on the tunnel pass: the content's ScrollViewer, text boxes and combo boxes handle

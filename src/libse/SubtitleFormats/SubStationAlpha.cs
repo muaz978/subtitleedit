@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Text;
 using System.Xml;
 
@@ -18,7 +17,12 @@ namespace Nikse.SubtitleEdit.Core.SubtitleFormats
 
         public override string Name => NameOfFormat;
 
-        public override bool IsMine(List<string> lines, string fileName)
+        public override double MaxTimeCodeTotalMilliseconds => TimeCode.MaxSupportedTotalMilliseconds; // 3+ digit hours (#16937)
+
+        public override bool IsMine(List<string> lines, string fileName) =>
+            TryLoadAndDetect(new Subtitle(), lines, fileName, keep: false);
+
+        internal override bool TryLoadAndDetect(Subtitle subtitle, List<string> lines, string fileName, bool keep)
         {
             if (!HasEvents(lines))
             {
@@ -26,10 +30,14 @@ namespace Nikse.SubtitleEdit.Core.SubtitleFormats
                 return false;
             }
 
-            var subtitle = new Subtitle();
             LoadSubtitle(subtitle, lines, fileName);
-            Errors = null;
-            return subtitle.Paragraphs.Count > _errorCount;
+            var detected = subtitle.Paragraphs.Count > _errorCount;
+            if (!detected || !keep)
+            {
+                Errors = null;
+            }
+
+            return detected;
         }
 
         /// <summary>
@@ -183,7 +191,8 @@ Format: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 var effect = string.Empty;
                 if (!string.IsNullOrEmpty(p.Effect))
                 {
-                    effect = p.Effect;
+                    // a comma would end the Effect field early (#16989)
+                    effect = p.Effect.IndexOf(',') >= 0 ? p.Effect.Replace(',', ';') : p.Effect;
                 }
 
                 if (!string.IsNullOrEmpty(p.Extra) && isValidSsaHeader && styleSet.Contains(p.Extra))

@@ -740,7 +740,26 @@ public class SettingsPage : UserControl
             MakeCheckboxSetting(Se.Language.Options.Settings.RememberSecondarySubtitleFile, nameof(_vm.RememberSecondarySubtitleFile)),
             new SettingsItem(Se.Language.Options.Settings.Deinterlace,
                 () => UiUtil.MakeComboBox(_vm.MpvDeinterlaceItems, _vm, nameof(_vm.MpvSelectedDeinterlace))),
-            new SettingsItem(Se.Language.Options.Settings.SubtitlePreviewProperties, () => MakeMpvPreviewSettings(_vm)),
+            new SettingsItem(Se.Language.Options.Settings.SubtitlePreviewProperties, () => MakeMpvPreviewSettings(_vm))
+            {
+                SearchTerms =
+                [
+                    Se.Language.General.FontName,
+                    Se.Language.General.FontSize,
+                    Se.Language.General.Bold,
+                    Se.Language.General.Alignment,
+                    Se.Language.Options.Settings.TextJustify,
+                    Se.Language.Options.Settings.UsePositionFromSubtitleFile,
+                    Se.Language.General.Margin,
+                    Se.Language.Options.Settings.MarginIsPartOfSubtitleArea,
+                    Se.Language.Assa.Primary,
+                    Se.Language.General.Outline,
+                    Se.Language.General.Shadow,
+                    Se.Language.General.BorderStyle,
+                    Se.Language.General.OutlineWidth,
+                    Se.Language.General.ShadowWidth,
+                ],
+            },
             new SettingsItem(!_vm.IsLibMpvDownloadVisible, Se.Language.Options.Settings.DownloadMpv, () => new StackPanel
             {
                 Children =
@@ -1144,6 +1163,7 @@ public class SettingsPage : UserControl
             MakeCheckboxSetting(Se.Language.Options.Settings.ShowUpDownLabels, nameof(_vm.ShowUpDownLabels)),
             MakeCheckboxSetting(Se.Language.Options.Settings.ShowButtonHints, nameof(_vm.ShowButtonHints)),
             MakeCheckboxSetting(Se.Language.Options.Settings.ShowTimeCodeModeInStatusBar, nameof(_vm.ShowTimeCodeModeInStatusBar)),
+            MakeCheckboxSetting(Se.Language.Options.Settings.ShowVideoOffsetInStatusBar, nameof(_vm.ShowVideoOffsetInStatusBar)),
             MakeCheckboxSetting(Se.Language.Options.Settings.GridCompactMode, nameof(_vm.GridCompactMode)),
             MakeCheckboxSetting(Se.Language.Options.Settings.GridAlternatingRows, nameof(_vm.GridAlternatingRows)),
             new SettingsItem(Se.Language.Options.Settings.GridAlternatingRowColor, () => UiUtil.MakeColorPickerButton(_vm, nameof(_vm.GridAlternatingRowColor))),

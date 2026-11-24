@@ -1,7 +1,6 @@
 ﻿using Nikse.SubtitleEdit.Core.Common;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -51,19 +50,28 @@ namespace Nikse.SubtitleEdit.Core.SubtitleFormats
 
         public override string Name => NameOfFormat;
 
+        public override double MaxTimeCodeTotalMilliseconds => TimeCode.MaxSupportedTotalMilliseconds; // 3+ digit hours (#16937)
+
         public override List<string> AlternateExtensions => new List<string> { ".wsrt" };
 
-        public override bool IsMine(List<string> lines, string fileName)
+        public override bool IsMine(List<string> lines, string fileName) =>
+            TryLoadAndDetect(new Subtitle(), lines, fileName, keep: false);
+
+        internal override bool TryLoadAndDetect(Subtitle subtitle, List<string> lines, string fileName, bool keep)
         {
             if (lines.Count > 0 && lines[0].StartsWith("WEBVTT", StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
 
-            var subtitle = new Subtitle();
             LoadSubtitle(subtitle, lines, fileName);
-            Errors = null;
-            return subtitle.Paragraphs.Count > _errorCount;
+            var detected = subtitle.Paragraphs.Count > _errorCount;
+            if (!detected || !keep)
+            {
+                Errors = null;
+            }
+
+            return detected;
         }
 
         public override string ToText(Subtitle subtitle, string title)
@@ -96,7 +104,7 @@ namespace Nikse.SubtitleEdit.Core.SubtitleFormats
         private static void AppendTimeCode(StringBuilder sb, TimeCode timeCode)
         {
             var totalMilliseconds = timeCode.TotalMilliseconds;
-            if (totalMilliseconds < 0 || totalMilliseconds > TimeCode.MaxTimeTotalMilliseconds)
+            if (totalMilliseconds < 0 || totalMilliseconds > TimeCode.MaxSupportedTotalMilliseconds)
             {
                 sb.Append(timeCode.ToString());
                 return;

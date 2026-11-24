@@ -100,12 +100,24 @@ public partial class AdjustDurationViewModel : ObservableObject
                 {
                     subtitle.EndTime = cappedEndTime;
                 }
+                else if (newEndTime < subtitle.EndTime)
+                {
+                    // Already overlapping the next line: a negative adjustment still applies, as it
+                    // only shrinks the overlap (it used to be dropped, leaving the end time as is).
+                    subtitle.EndTime = newEndTime;
+                }
             }
         }
     }
 
     private void DoAdjustViaFixed(ObservableCollection<SubtitleLineViewModel> subtitles)
     {
+        if (AdjustFixed <= 0)
+        {
+            // A zero or negative fixed duration would end lines at or before their start.
+            return;
+        }
+
         for (int i = 0; i < subtitles.Count; i++)
         {
             var subtitle = subtitles[i];
@@ -322,17 +334,5 @@ public partial class AdjustDurationViewModel : ObservableObject
         return string.Empty;
     }
 
-    internal void OnKeyDown(KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape)
-        {
-            e.Handled = true;
-            Window?.Close();
-        }
-        else if (UiUtil.IsHelp(e))
-        {
-            e.Handled = true;
-            UiUtil.ShowHelp("features/adjust-duration");
-        }
-    }
+    internal void OnKeyDown(KeyEventArgs e) => UiUtil.CloseOnEscapeOrShowHelp(e, Window, "features/adjust-duration");
 }

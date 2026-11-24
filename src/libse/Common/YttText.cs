@@ -370,6 +370,13 @@ namespace Nikse.SubtitleEdit.Core.Common
                 }
             }
 
+            // A named pen with extra formatting on top is a new look, not that pen: leave the name
+            // with the pen it belongs to, or two pens would share one.
+            if (basePen != null && pen.Name != null && !pen.HasSameFormatting(basePen, false))
+            {
+                pen.Name = null;
+            }
+
             return pen;
         }
 
@@ -418,12 +425,6 @@ namespace Nikse.SubtitleEdit.Core.Common
                 .Replace("</b><b>", string.Empty)
                 .Replace("</u><u>", string.Empty)
                 .Replace("\n", Environment.NewLine);
-        }
-
-        /// <summary>Text without any tags - what is shown.</summary>
-        public static string GetPlainText(string text)
-        {
-            return string.Concat(Parse(text, out _).Select(r => r.Text)).Replace("\n", Environment.NewLine);
         }
     }
 }

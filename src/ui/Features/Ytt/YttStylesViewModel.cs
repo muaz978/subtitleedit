@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
-using Avalonia.Skia;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -230,7 +229,7 @@ public partial class YttStylesViewModel : ObservableObject, IClosingCleanup
                 SelectedWindowStyle = windowStyle;
                 break;
             case TabPens when SelectedPen != null:
-                var pen = SelectedPen.CloneWithId(NextPenId());
+                var pen = SelectedPen.CloneWithId(NextPenId(), Pens.Select(p => p.Name));
                 AddPen(pen);
                 SelectedPen = pen;
                 break;

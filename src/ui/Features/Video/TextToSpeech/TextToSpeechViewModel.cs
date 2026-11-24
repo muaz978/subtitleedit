@@ -399,9 +399,14 @@ public partial class TextToSpeechViewModel : ObservableObject
         else if (SelectedEngine is KugelAudioAudioCpp)
         {
             Se.Settings.Video.TextToSpeech.KugelAudioAudioCppModel = SelectedModel ?? KugelAudioAudioCpp.DefaultModelKey;
+            // A preset id, or the name of a reference WAV to clone from.
             if (SelectedVoice?.EngineVoice is KugelAudioVoice kugelVoice && !string.IsNullOrEmpty(kugelVoice.Voice))
             {
                 Se.Settings.Video.TextToSpeech.KugelAudioAudioCppVoice = kugelVoice.Voice;
+            }
+            else if (SelectedVoice?.EngineVoice is IndexTtsVoice kugelCloneVoice && !string.IsNullOrEmpty(kugelCloneVoice.Voice))
+            {
+                Se.Settings.Video.TextToSpeech.KugelAudioAudioCppVoice = kugelCloneVoice.Voice;
             }
         }
         else if (SelectedEngine is VoxtralTtsAudioCpp)
@@ -449,10 +454,6 @@ public partial class TextToSpeechViewModel : ObservableObject
             {
                 Se.Settings.Video.TextToSpeech.ChatterboxCrispAsrLanguage = SelectedLanguage?.Name ?? string.Empty;
             }
-        }
-        else if (SelectedEngine is ZonosTtsCrispAsr)
-        {
-            Se.Settings.Video.TextToSpeech.ZonosTtsCrispAsrLanguage = SelectedLanguage?.Name ?? string.Empty;
         }
         else if (SelectedEngine is SupertonicCrispAsr)
         {
@@ -1223,7 +1224,6 @@ public partial class TextToSpeechViewModel : ObservableObject
         CosyVoice3CrispAsr => Se.Settings.Video.TextToSpeech.CosyVoice3CrispAsrLanguage,
         Qwen3TtsCrispAsr => Se.Settings.Video.TextToSpeech.Qwen3TtsCrispAsrLanguage,
         ChatterboxTtsCpp => Se.Settings.Video.TextToSpeech.ChatterboxCrispAsrLanguage,
-        ZonosTtsCrispAsr => Se.Settings.Video.TextToSpeech.ZonosTtsCrispAsrLanguage,
         SupertonicCrispAsr => Se.Settings.Video.TextToSpeech.SupertonicCrispAsrLanguage,
         FireRedTts3AudioCpp => Se.Settings.Video.TextToSpeech.FireRedTts3AudioCppLanguage,
         ElevenLabs => Se.Settings.Video.TextToSpeech.ElevenLabsLanguage,
@@ -2972,7 +2972,8 @@ public partial class TextToSpeechViewModel : ObservableObject
             WavePeakData2? peaks;
             using (var waveFile = new WavePeakGenerator2(tempWaveFileName))
             {
-                peaks = waveFile.GeneratePeaks(0, peakWaveFileName);
+                // Cached as the main window's waveform, so on its timeline (#16966).
+                peaks = waveFile.GeneratePeaks(WaveFileExtractor.GetTimelineOffsetMilliseconds(videoFileName), peakWaveFileName);
             }
 
             if (peaks != null)
@@ -4974,10 +4975,6 @@ public partial class TextToSpeechViewModel : ObservableObject
                                         ?? Languages.FirstOrDefault(),
                     ChatterboxTtsCpp => Languages.FirstOrDefault(l => l.Name == Se.Settings.Video.TextToSpeech.ChatterboxCrispAsrLanguage)
                                         ?? Languages.FirstOrDefault(),
-                    // Zonos leads with English (US) rather than "Auto" (the backend cannot
-                    // detect a language), so the first-entry fallback is the backend default.
-                    ZonosTtsCrispAsr => Languages.FirstOrDefault(l => l.Name == Se.Settings.Video.TextToSpeech.ZonosTtsCrispAsrLanguage)
-                                        ?? Languages.FirstOrDefault(),
                     // Supertonic leads with English too: it cannot detect a language, and English
                     // is the backend's own default.
                     SupertonicCrispAsr => Languages.FirstOrDefault(l => l.Name == Se.Settings.Video.TextToSpeech.SupertonicCrispAsrLanguage)
@@ -5232,8 +5229,8 @@ public partial class TextToSpeechViewModel : ObservableObject
             }
             else if (SelectedEngine is ZonosTtsCrispAsr)
             {
-                // Minimal engine: single fixed quant (no model dropdown) and no settings
-                // dialog. Show only the model-download button so the user can fetch the GGUFs.
+                // Minimal engine: one fixed model set (no model dropdown) and no settings
+                // dialog. Show only the model-download button so the user can fetch the files.
                 IsModelDownloadVisible = true;
             }
             else if (SelectedEngine is KugelAudioAudioCpp)
@@ -5245,7 +5242,8 @@ public partial class TextToSpeechViewModel : ObservableObject
                 }
 
                 var savedVoice = Se.Settings.Video.TextToSpeech.KugelAudioAudioCppVoice;
-                var match = Voices.FirstOrDefault(v => v.EngineVoice is KugelAudioVoice kv && kv.Voice == savedVoice);
+                var match = Voices.FirstOrDefault(v => v.EngineVoice is KugelAudioVoice kv && kv.Voice == savedVoice)
+                            ?? Voices.FirstOrDefault(v => v.EngineVoice is IndexTtsVoice iv && iv.Voice == savedVoice);
                 if (match != null)
                 {
                     SelectedVoice = match;

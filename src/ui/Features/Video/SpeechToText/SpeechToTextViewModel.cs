@@ -449,6 +449,15 @@ public partial class SpeechToTextViewModel : ObservableObject
             }
         }
 
+        // "CPP" is also the value of a never-touched setting, so while no Whisper CPP backend has
+        // been downloaded the CPU backend is not a choice the user made: start on the backend
+        // that fits this computer's GPU instead (#16944). A saved cuBLAS/Vulkan choice is kept.
+        if (whisperCppEngine != null &&
+            savedChoice is not (WhisperChoice.CppCuBlas or WhisperChoice.CppVulkan or WhisperChoice.CppCuBlasLib))
+        {
+            whisperCppEngine.SelectRecommendedBackendIfNoneInstalled(GpuCapabilityHelper.Detect());
+        }
+
         Parameters = GetEffectiveSelectedEngine().CommandLineParameter;
 
         EngineChanged();
@@ -1085,7 +1094,7 @@ public partial class SpeechToTextViewModel : ObservableObject
     /// was the crispasr v0.8.29 GPU packages, built with AVX-512 against a CI runner that had it
     /// (CrispASR #374) - every CPU without AVX-512 got this on the CUDA/Vulkan build while the CPU
     /// build ran fine, so naming the installed package is most of the answer. That build flaw is
-    /// fixed from v0.8.30 (SE now pins v0.8.53), but the message still earns its keep: a pre-AVX2 CPU
+    /// fixed from v0.8.30 (SE now pins v0.8.55), but the message still earns its keep: a pre-AVX2 CPU
     /// hits the same silent death on the AVX2 CPU package, and an install predating the pin bump
     /// keeps the broken GPU binary until the user downloads the engine again.
     /// </summary>
@@ -2347,36 +2356,52 @@ public partial class SpeechToTextViewModel : ObservableObject
 
     /// <summary>
     /// The language code to embed in a generated subtitle file name ("video.en.srt"),
-    /// or null when no usable code can be determined. Resolution mirrors PostProcess:
-    /// selected language, then the online engine's configured hint, then auto-detection
-    /// on the transcript itself - but "auto" is never usable as a file name token.
+    /// or null when no usable code can be determined. "Translate to English" gives "en";
+    /// otherwise the configured language (selected language, else the online engine's hint)
+    /// is weighed against the language detected from the transcript text, which wins when
+    /// it clearly contradicts the configuration (#17098) - see SpeechToTextFileNameLanguage.
+    /// "auto" is never usable as a file name token.
     /// </summary>
     private string? GetFileNameLanguageCode(Subtitle? transcript)
     {
-        if (DoTranslateToEnglish)
+        var configuredCode = SelectedLanguage?.Code;
+        if (!DoTranslateToEnglish && (string.IsNullOrWhiteSpace(configuredCode) || IsAutoOrMultilingual(configuredCode)))
         {
-            return "en";
+            configuredCode = GetOnlineEngineLanguageHint();
         }
 
-        var languageCode = SelectedLanguage?.Code;
-        if (string.IsNullOrWhiteSpace(languageCode) || IsAutoOrMultilingual(languageCode))
+        return GetFileNameLanguageCode(DoTranslateToEnglish, configuredCode, transcript);
+    }
+
+    /// <param name="translateToEnglish">Whisper "translate to English" is on.</param>
+    /// <param name="configuredLanguage">Selected language or online hint, as configured (may be "auto" or a full name).</param>
+    /// <param name="transcript">The finished transcript, or null.</param>
+    internal static string? GetFileNameLanguageCode(bool translateToEnglish, string? configuredLanguage, Subtitle? transcript)
+    {
+        if (translateToEnglish)
         {
-            // Normalized here (not just at the end) so a hint that can't be mapped to a
-            // code falls through to auto-detection instead of being dropped outright.
-            languageCode = NormalizeFileNameLanguageCode(GetOnlineEngineLanguageHint());
+            return SpeechToTextFileNameLanguage.Resolve(true, null, null, 0);
         }
 
-        if (string.IsNullOrWhiteSpace(languageCode) && transcript != null)
+        var configuredCode = IsAutoOrMultilingual(configuredLanguage) ? null : NormalizeFileNameLanguageCode(configuredLanguage);
+
+        string? detectedCode = null;
+        var detectedWordScore = 0;
+        if (transcript != null)
         {
-            languageCode = LanguageAutoDetect.AutoDetectGoogleLanguageOrNull(transcript);
+            var detected = LanguageAutoDetect.AutoDetectGoogleLanguageOrNull(transcript);
+            detectedCode = NormalizeFileNameLanguageCode(detected);
+            if (detectedCode != null)
+            {
+                var fromWords = LanguageAutoDetect.AutoDetectGoogleLanguageFromWordsOrNull(transcript, out var score);
+                if (string.Equals(fromWords, detected, StringComparison.OrdinalIgnoreCase))
+                {
+                    detectedWordScore = score;
+                }
+            }
         }
 
-        if (string.IsNullOrWhiteSpace(languageCode) || IsAutoOrMultilingual(languageCode))
-        {
-            return null;
-        }
-
-        return NormalizeFileNameLanguageCode(languageCode);
+        return SpeechToTextFileNameLanguage.Resolve(false, configuredCode, detectedCode, detectedWordScore);
     }
 
     /// <summary>
@@ -2402,8 +2427,11 @@ public partial class SpeechToTextViewModel : ObservableObject
             return match.Code;
         }
 
-        // Unknown but code-shaped ("pt-BR", "yue") - keep as typed, lowercased.
-        if (token.Length <= 6 && token.All(c => char.IsAsciiLetter(c) || c == '-'))
+        // Unknown but code-shaped ("pt-BR", "yue") - keep as typed, lowercased. A script
+        // subtag ("sr-Latn", "zh-Hant") is longer but still a code; a 7+ letter word isn't.
+        var dash = token.IndexOf('-');
+        var isScriptTag = token.Length <= 8 && dash is 2 or 3 && token.Length - dash - 1 == 4;
+        if ((token.Length <= 6 || isScriptTag) && token.All(c => char.IsAsciiLetter(c) || c == '-'))
         {
             return token.ToLowerInvariant();
         }
@@ -2609,28 +2637,10 @@ public partial class SpeechToTextViewModel : ObservableObject
 
             process.WaitForExit();
 
-            // check for delay in matroska files
-            var delayInMilliseconds = 0;
-            if (_videoFileName.EndsWith(".mkv", StringComparison.OrdinalIgnoreCase))
-            {
-                try
-                {
-                    using var matroska = new MatroskaFile(_videoFileName);
-                    if (matroska.IsValid)
-                    {
-                        var firstAudioTrack = matroska.GetTracks().FirstOrDefault(track => track.IsAudio);
-                        if (firstAudioTrack != null)
-                        {
-                            delayInMilliseconds =
-                                (int)matroska.GetAudioTrackDelayMilliseconds(firstAudioTrack.TrackNumber);
-                        }
-                    }
-                }
-                catch (Exception exception)
-                {
-                    SeLogger.Error(exception, $"Error getting delay from mkv: {_videoFileName}");
-                }
-            }
+            // These peaks are cached as the main window's waveform, so they get its timeline
+            // (#16966). A Matroska audio delay needs nothing extra: "first_pts=0" already pads it
+            // into the wave file, and adding it again here drew that audio twice as late.
+            var delayInMilliseconds = _audioClips != null ? 0 : WaveFileExtractor.GetTimelineOffsetMilliseconds(_videoFileName);
 
             if (File.Exists(targetFile))
             {
@@ -2906,6 +2916,19 @@ public partial class SpeechToTextViewModel : ObservableObject
     {
         // Small delay to ensure all output is captured and flushed
         await Task.Delay(100);
+
+        // The engine's times count from the extracted audio, which starts at the file's start
+        // time; the player may count from the raw time stamps (#16966). Audio clips are mapped
+        // back by their own start, which GetAudioClips already corrected.
+        if (_audioClips == null && transcribedSubtitle != null && !string.IsNullOrEmpty(_videoFileName))
+        {
+            var videoFileName = _videoFileName;
+            var offsetMilliseconds = await Task.Run(() => WaveFileExtractor.GetTimelineOffsetMilliseconds(videoFileName));
+            if (offsetMilliseconds > 0)
+            {
+                transcribedSubtitle.AddTimeToAllParagraphs(TimeSpan.FromMilliseconds(offsetMilliseconds));
+            }
+        }
 
         var sbLog = new StringBuilder();
         foreach (var s in _outputText)
@@ -3606,10 +3629,12 @@ public partial class SpeechToTextViewModel : ObservableObject
     /// </summary>
     private async Task<bool?> PromptQwen3AsrGpuAsync(string engineName)
     {
+        var gpuHint = await GpuBuildHint.GetAsync(GpuBuild.Cpu, GpuBuild.Vulkan);
         var answer = await MessageBox.Show(
             Window!,
             string.Format(Se.Language.General.DownloadXQuestion, engineName),
             Environment.NewLine + string.Format(Se.Language.Video.AudioToText.XRequiresEngineSelectVersion, engineName),
+            gpuHint,
             MessageBoxButtons.Cancel,
             MessageBoxIcon.Question,
             "CPU",
@@ -5870,7 +5895,7 @@ public partial class SpeechToTextViewModel : ObservableObject
 
     private async Task CheckCrispAsrForUpdateAsync()
     {
-        if (_crispAsrUpdatePromptShown || Window == null)
+        if (_crispAsrUpdatePromptShown || Window == null || _windowClosing)
         {
             return;
         }
@@ -5972,7 +5997,7 @@ public partial class SpeechToTextViewModel : ObservableObject
 
     private async Task CheckQwen3AsrCppForUpdateAsync()
     {
-        if (_qwen3AsrCppUpdatePromptShown || Window == null)
+        if (_qwen3AsrCppUpdatePromptShown || Window == null || _windowClosing)
         {
             return;
         }
@@ -6033,7 +6058,7 @@ public partial class SpeechToTextViewModel : ObservableObject
 
     private async Task CheckWhisperCppForUpdateAsync()
     {
-        if (_whisperCppUpdatePromptShown || Window == null)
+        if (_whisperCppUpdatePromptShown || Window == null || _windowClosing)
         {
             return;
         }
@@ -6083,7 +6108,7 @@ public partial class SpeechToTextViewModel : ObservableObject
 
     private async Task CheckWhisperXForUpdateAsync()
     {
-        if (_whisperXUpdatePromptShown || Window == null)
+        if (_whisperXUpdatePromptShown || Window == null || _windowClosing)
         {
             return;
         }

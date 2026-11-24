@@ -200,10 +200,12 @@ using Nikse.SubtitleEdit.Logic.Download;
 using Nikse.SubtitleEdit.Logic.Initializers;
 using Nikse.SubtitleEdit.Logic.Media;
 using Nikse.SubtitleEdit.Logic.Ocr;
+using Nikse.SubtitleEdit.Features.Shared.ShowImage;
 using Nikse.SubtitleEdit.Logic.Plugins;
 using Nikse.SubtitleEdit.Logic.UndoRedo;
 using Nikse.SubtitleEdit.Logic.ValueConverters;
 using Nikse.SubtitleEdit.Logic.VideoPlayers.Ffmpeg;
+using Nikse.SubtitleEdit.Logic.VideoPlayers;
 using Nikse.SubtitleEdit.Logic.VideoPlayers.LibMpvDynamic;
 using System;
 using System.Collections.Generic;
@@ -264,6 +266,13 @@ public partial class MainViewModel :
 
     [ObservableProperty] private ObservableCollection<SubtitleFormat> _subtitleFormats;
     [ObservableProperty] private SubtitleFormat _selectedSubtitleFormat;
+
+    // Typed/pasted time codes follow the format's limit: 99:59:59,999 by default, 9999 hours for
+    // SubRip, WebVTT, TTML and ASSA/SSA (#16937).
+    partial void OnSelectedSubtitleFormatChanged(SubtitleFormat value)
+    {
+        TimeCodeUpDown.MaxInputTotalMilliseconds = value?.MaxTimeCodeTotalMilliseconds ?? TimeCode.MaxTimeTotalMilliseconds;
+    }
 
     [ObservableProperty] private ObservableCollection<TextEncoding> _encodings;
     [ObservableProperty] private TextEncoding _selectedEncoding;
@@ -359,6 +368,8 @@ public partial class MainViewModel :
     [ObservableProperty] private bool _showColumnPixelWidth;
     [ObservableProperty] private bool _showColumnLayer;
     [ObservableProperty] private bool _showColumnForced;
+    [ObservableProperty] private bool _showColumnOcrImage;
+    [ObservableProperty] private bool _hasOcrImageSource; // images from the last OCR session are kept (#17066)
     [ObservableProperty] private bool _showUpDownStartTime;
     [ObservableProperty] private bool _showUpDownEndTime;
     [ObservableProperty] private bool _showUpDownDuration;
@@ -451,6 +462,8 @@ public partial class MainViewModel :
     [ObservableProperty] private bool _areAssaContentMenuItemsVisible;
     [ObservableProperty] private bool _areWebVttContentMenuItemsVisible;
     [ObservableProperty] private bool _isWebVttBrowserPreviewVisible;
+    [ObservableProperty] private bool _isShowOcrImageMenuItemVisible;
+    [ObservableProperty] private bool _isShowOcrImageColumnMenuItemVisible;
     [ObservableProperty] private bool _selectCurrentSubtitleWhilePlaying;
     [ObservableProperty] private bool _waveformCenter;
     [ObservableProperty] private bool _isRightToLeftEnabled;
@@ -487,6 +500,9 @@ public partial class MainViewModel :
     [ObservableProperty] private string _videoOffsetText;
     [ObservableProperty] private string _setVideoOffsetText;
     [ObservableProperty] private bool _isVideoOffsetVisible;
+    // The status bar offset button: shown while an offset is set, or always when opted in (#17080).
+    [ObservableProperty] private bool _isVideoOffsetButtonVisible;
+    [ObservableProperty] private string _videoOffsetButtonToolTip = Se.Language.General.SetVideoOffset;
     [ObservableProperty] private bool _isAudioTracksVisible;
     [ObservableProperty] private ObservableCollection<WaveformAudioTrackItem> _waveformAudioTracks;
     [ObservableProperty] private WaveformAudioTrackItem? _selectedWaveformAudioTrack;
@@ -820,6 +836,9 @@ public partial class MainViewModel :
     private UiTickPump _positionTimer = new(TimeSpan.FromMilliseconds(50)); // posted ticks, not a DispatcherTimer - see UiTickPump
     private DispatcherTimer _slowTimer = new();
     private UiTickPump? _cursorTimer; // ~60 fps; drives only the waveform/video playhead cursor (a posted tick, not a DispatcherTimer - see UiTickPump)
+    private static int _startupAssetUpdateStarted;
+    private readonly TaskCompletionSource _startupLayoutReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Task _startupFfmpeg;
     private volatile bool _backgroundWorkRunning; // between StartBackgroundWork and StopBackgroundWork; the tick pumps also need a video
 
     // Playhead interpolation state. When mpv resumes after a paused seek its time-pos stalls
@@ -1059,6 +1078,8 @@ public partial class MainViewModel :
         _undoRedoManager = undoRedoManager;
         _bluRayHelper = bluRayHelper;
         _ocrImageSourceHolder = ocrImageSourceHolder;
+        _ocrImageSourceHolder.Changed += (_, _) =>
+            Dispatcher.UIThread.Post(() => HasOcrImageSource = _ocrImageSourceHolder.Source is { Count: > 0 });
         _mpvReloader = mpvReloader;
         _vlcReloader = vlcReloader;
         _findService = findService;
@@ -1194,11 +1215,13 @@ public partial class MainViewModel :
         ShowColumnPixelWidth = Se.Settings.General.ShowColumnPixelWidth;
         ShowColumnLayer = Se.Settings.General.ShowColumnLayer;
         ShowColumnForced = Se.Settings.General.ShowColumnForced;
+        ShowColumnOcrImage = Se.Settings.General.ShowColumnOcrImage;
         ShowUpDownStartTime = Se.Settings.Appearance.ShowUpDownStartTime;
         ShowUpDownEndTime = Se.Settings.Appearance.ShowUpDownEndTime;
         ShowUpDownDuration = Se.Settings.Appearance.ShowUpDownDuration;
         ShowUpDownLabels = Se.Settings.Appearance.ShowUpDownLabels;
         ShowTimeCodeModeInStatusBar = Se.Settings.Appearance.ShowTimeCodeModeInStatusBar;
+        UpdateVideoOffsetButtonVisible();
         SelectCurrentSubtitleWhilePlaying = Se.Settings.General.SelectCurrentSubtitleWhilePlaying;
         WaveformCenter = Se.Settings.Waveform.CenterVideoPosition;
         EditTextBoxOriginal = new TextBoxWrapper(new TextBox());
@@ -1250,26 +1273,31 @@ public partial class MainViewModel :
         _ = themeInitializer.UpdateThemesIfNeeded().ContinueWith(
             t => Se.LogError(t.Exception!, "Could not unpack themes"),
             TaskContinuationOptions.OnlyOnFaulted);
-        Dispatcher.UIThread.Post(async void () =>
+        // Archive checks and extraction are process-wide disk work. Extra editor windows
+        // share the same folders and must not start another extraction while one is running.
+        if (Interlocked.Exchange(ref _startupAssetUpdateStarted, 1) == 0)
         {
-            try
+            _ = Task.Run(async () =>
             {
-                await languageInitializer.UpdateLanguagesIfNeeded();
-                await dictionaryInitializer.UpdateDictionariesIfNeeded();
-                await ocrInitializer.UpdateOcrDictionariesIfNeeded();
-            }
-            catch (Exception e)
-            {
-                Se.LogError(e);
-            }
-        }, DispatcherPriority.Loaded);
+                try
+                {
+                    await languageInitializer.UpdateLanguagesIfNeeded();
+                    await dictionaryInitializer.UpdateDictionariesIfNeeded();
+                    await ocrInitializer.UpdateOcrDictionariesIfNeeded();
+                }
+                catch (Exception e)
+                {
+                    Se.LogError(e);
+                }
+            });
+        }
 
         if (!File.Exists(Se.GetSettingsFilePath()))
         {
             FirstLoad();
         }
 
-        InitializeFfmpeg();
+        _startupFfmpeg = InitializeFfmpegAsync();
         InitializeLibMpv();
         LibVlcDynamicPlayer.LibVlcPath = Se.VlcFolder;
         Logic.VideoPlayers.Ffmpeg.FfmpegLibraries.LibraryPath = Se.FfmpegLibFolder;
@@ -1447,27 +1475,59 @@ public partial class MainViewModel :
         Configuration.Settings.SubtitleSettings.DCinemaAutoGenerateSubtitleId = Se.Settings.File.DCinemaSmpte.DCinemaAutoGenerateSubtitleId;
     }
 
+    private static bool TryUseConfiguredFfmpeg()
+    {
+        if (File.Exists(Se.Settings.General.FfmpegPath))
+        {
+            return true;
+        }
+
+        var bundledPath = DownloadFfmpegViewModel.GetFfmpegFileName();
+        if (!File.Exists(bundledPath))
+        {
+            return false;
+        }
+
+        FfmpegHelper.SetFfmpegPath(bundledPath);
+        return true;
+    }
+
     private static void InitializeFfmpeg()
     {
-        if (!string.IsNullOrEmpty(Se.Settings.General.FfmpegPath) &&
-            File.Exists(Se.Settings.General.FfmpegPath))
+        if (TryUseConfiguredFfmpeg())
         {
             return;
         }
 
-        var ffmpegFileName = DownloadFfmpegViewModel.GetFfmpegFileName();
-        if (!string.IsNullOrEmpty(ffmpegFileName) && File.Exists(ffmpegFileName))
-        {
-            FfmpegHelper.SetFfmpegPath(ffmpegFileName);
-            return;
-        }
-
-        // Fall back to an ffmpeg already on the system PATH (e.g. after a failed download), so SE
-        // does not get stuck on actions that need ffmpeg on the next start - issue #11760.
         var systemFfmpeg = FfmpegHelper.GetSystemFfmpegPath();
         if (!string.IsNullOrEmpty(systemFfmpeg))
         {
             FfmpegHelper.SetFfmpegPath(systemFfmpeg);
+        }
+    }
+
+    private static async Task InitializeFfmpegAsync()
+    {
+        if (TryUseConfiguredFfmpeg())
+        {
+            return;
+        }
+
+        try
+        {
+            var general = Se.Settings.General;
+            var configuredPath = general.FfmpegPath;
+            var systemFfmpeg = await Task.Run(FfmpegHelper.GetSystemFfmpegPath);
+            // Settings or an FFmpeg download can replace the path during the probe.
+            if (!string.IsNullOrEmpty(systemFfmpeg) &&
+                ReferenceEquals(general, Se.Settings.General) && general.FfmpegPath == configuredPath)
+            {
+                FfmpegHelper.SetFfmpegPath(systemFfmpeg);
+            }
+        }
+        catch (Exception e)
+        {
+            Se.LogError(e, "Could not discover system FFmpeg");
         }
     }
 
@@ -2067,6 +2127,7 @@ public partial class MainViewModel :
     internal void CancelPausePlayheadFreeze()
     {
         CancelFrameStepPlayBlip(); // playback the user started must not be stopped by a stale blip
+        ClearSubtitleEndPreview();
 
         // Playback moves the player away from the last relative-seek target. A short play
         // (under the tracker's 0.5 s guard) left it armed, so the next 500 ms / custom step
@@ -2742,7 +2803,8 @@ public partial class MainViewModel :
         var result = await ShowDialogAsync<AssaPropertiesWindow, AssaPropertiesViewModel>(vm =>
         {
             vm.Initialize(_subtitle, SelectedSubtitleFormat, _subtitleFileName ?? string.Empty,
-                _videoFileName ?? string.Empty, _mediaInfo?.Dimension.Width ?? 0, _mediaInfo?.Dimension.Height ?? 0);
+                _videoFileName ?? string.Empty, _mediaInfo?.Dimension.Width ?? 0, _mediaInfo?.Dimension.Height ?? 0,
+                _mediaInfo?.DisplayDimension.Width ?? 0, _mediaInfo?.DisplayDimension.Height ?? 0);
         });
 
         if (result.OkPressed)
@@ -2982,7 +3044,8 @@ public partial class MainViewModel :
     /// One authored for another picture size - PlayResX/PlayResY present and different from the
     /// video - gets the resampler dialog pre-filled with both resolutions, the way SE 4 and
     /// Aegisub ask, so the user sees what is about to change and can decline (#14367). With the
-    /// prompt setting off the file is resampled automatically, as before.
+    /// prompt setting off the file is resampled automatically, as before. A script with
+    /// LayoutResX/LayoutResY is left alone: it is laid out against its own LayoutRes (#16933).
     /// </para>
     /// </summary>
     private async Task SetAssaResolutionFromVideoAsync()
@@ -3010,6 +3073,14 @@ public partial class MainViewModel :
         }
 
         if (scriptWidth == videoWidth && scriptHeight == videoHeight)
+        {
+            return;
+        }
+
+        // A script with LayoutResX/LayoutResY is self-contained: libass lays it out against its
+        // own LayoutRes, not this video's size, so it renders the same on any video with the same
+        // display aspect ratio. Resampling it would only rewrite values for nothing (#16933).
+        if (AdvancedSubStationAlpha.TryGetLayoutResolution(header, out _, out _))
         {
             return;
         }
@@ -3326,8 +3397,7 @@ public partial class MainViewModel :
     // and break the spell-check auto-attach for image-based formats (#11719).
     private void ClearOcrImageSource()
     {
-        _ocrImageSourceHolder.Source = null;
-        _ocrImageSourceHolder.FileName = null;
+        _ocrImageSourceHolder.Clear();
     }
 
     private void ResetSubtitle(SubtitleFormat? format = null)
@@ -4069,6 +4139,29 @@ public partial class MainViewModel :
         while (last + 1 < Subtitles.Count && Subtitles[last + 1].IsReferenceOnly)
         {
             last++;
+        }
+
+        // The single-row commands reach one working line past the selection (merge with the line
+        // before/after), and a merge then reads the row after the merged lines to cap the end time.
+        // Stopping at that neighbour left the reference run behind it in the grid, so "merge with
+        // line below" capped the merged end time at a reference row's start (#17121). Take one more
+        // working line on each side and the reference run beyond it.
+        if (first > 0)
+        {
+            first--;
+            while (first > 0 && Subtitles[first - 1].IsReferenceOnly)
+            {
+                first--;
+            }
+        }
+
+        if (last + 1 < Subtitles.Count)
+        {
+            last++;
+            while (last + 1 < Subtitles.Count && Subtitles[last + 1].IsReferenceOnly)
+            {
+                last++;
+            }
         }
 
         return (first, last);
@@ -5291,6 +5384,50 @@ public partial class MainViewModel :
         _shortcutManager.ClearKeys();
     }
 
+    /// <summary>
+    /// Cycles the video flip: off, horizontal (mirror), vertical, both (#17012). Only the video
+    /// is flipped - mpv draws the subtitles after its video filters, so they stay readable.
+    /// The flip is for this session only, and shared by every mpv player (docked, undocked,
+    /// fullscreen).
+    /// </summary>
+    [RelayCommand]
+    private void CycleVideoFlip()
+    {
+        var players = new[] { VideoPlayerControl, _fullScreenVideoPlayerControl, _videoPlayerUndockedViewModel?.VideoPlayerControl }
+            .Select(p => p?.VideoPlayer)
+            .OfType<LibMpvDynamicPlayer>()
+            .Distinct()
+            .ToList();
+        if (players.Count == 0)
+        {
+            ShowStatus(Se.Language.Video.VideoFlipRequiresMpv);
+            _shortcutManager.ClearKeys();
+            return;
+        }
+
+        var flip = LibMpvDynamicPlayer.SessionVideoFlip switch
+        {
+            VideoFlipMode.None => VideoFlipMode.Horizontal,
+            VideoFlipMode.Horizontal => VideoFlipMode.Vertical,
+            VideoFlipMode.Vertical => VideoFlipMode.HorizontalAndVertical,
+            _ => VideoFlipMode.None,
+        };
+        LibMpvDynamicPlayer.SessionVideoFlip = flip;
+        foreach (var mpv in players)
+        {
+            mpv.ApplyVideoFlip();
+        }
+
+        ShowStatus(flip switch
+        {
+            VideoFlipMode.Horizontal => Se.Language.Video.VideoFlipHorizontal,
+            VideoFlipMode.Vertical => Se.Language.Video.VideoFlipVertical,
+            VideoFlipMode.HorizontalAndVertical => Se.Language.Video.VideoFlipHorizontalAndVertical,
+            _ => Se.Language.Video.VideoFlipOff,
+        });
+        _shortcutManager.ClearKeys();
+    }
+
     [RelayCommand]
     private async Task CopySubtitlePathToClipboard()
     {
@@ -6481,22 +6618,64 @@ public partial class MainViewModel :
             return;
         }
 
-        if (Subtitles.Count == 0)
-        {
-            await MessageBox.Show(Window, Se.Language.General.Error, Se.Language.General.NoVideoLoaded,
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
-            _shortcutManager.ClearKeys();
-            return;
-        }
-
-        var fileName = await _fileHelper.PickOpenSubtitleFile(Window, Se.Language.General.OpenSubtitleFileTitle, false, GetOpenFileStartPath());
+        var fileName = await _fileHelper.PickOpenSubtitleFile(Window, Se.Language.General.OpenSubtitleFileTitle, true, GetOpenFileStartPath());
         if (string.IsNullOrEmpty(fileName))
         {
             _shortcutManager.ClearKeys();
             return;
         }
 
-        var subtitle = Subtitle.Parse(fileName);
+        // mkv/mp4 track, Blu-ray sup, VobSub, binary formats etc. (#17089) - only the times are used, no OCR
+        Subtitle? subtitle;
+        try
+        {
+            var embedded = await new EmbeddedSubtitleLoader(_windowService, Window).TryLoad(fileName, includeBluRaySup: false);
+            if (embedded != null)
+            {
+                if (embedded.Cancelled)
+                {
+                    _shortcutManager.ClearKeys();
+                    return;
+                }
+
+                if (!string.IsNullOrEmpty(embedded.Error))
+                {
+                    await MessageBox.Show(Window, Se.Language.General.Error, embedded.Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    _shortcutManager.ClearKeys();
+                    return;
+                }
+
+                subtitle = embedded.ToTimeCodeSubtitle();
+            }
+            else if (await Task.Run(() => TimeCodeImportLoader.TryLoadVobSub(fileName)) is { } vobSub)
+            {
+                var streamId = vobSub.LanguageStreamIds[0];
+                if (vobSub.LanguageStreamIds.Count > 1)
+                {
+                    var pickResult = await ShowDialogAsync<PickVobSubLanguageWindow, PickVobSubLanguageViewModel>(
+                        vm => vm.Initialize(vobSub.Streams, vobSub.Palette, vobSub.Languages, fileName));
+                    if (!pickResult.OkPressed)
+                    {
+                        _shortcutManager.ClearKeys();
+                        return;
+                    }
+
+                    streamId = pickResult.SelectedStreamId;
+                }
+
+                subtitle = TimeCodeImportLoader.MakeSubtitle(vobSub.Streams[streamId]);
+            }
+            else
+            {
+                subtitle = await Task.Run(() => TimeCodeImportLoader.TryLoad(fileName));
+            }
+        }
+        catch (Exception exception)
+        {
+            Se.LogError(exception, $"Import time codes from {fileName} failed");
+            subtitle = null;
+        }
+
         if (subtitle == null)
         {
             await MessageBox.Show(Window, Se.Language.General.Error, Se.Language.General.UnknownSubtitleFormat,
@@ -6505,16 +6684,15 @@ public partial class MainViewModel :
             return;
         }
 
-        if (subtitle.Paragraphs.Count != Subtitles.Count)
+        // Only the working lines: with the original's non-matching lines shown, the grid also holds
+        // display-only reference rows, which counted as lines and took imported times by grid
+        // position - every working line after one got the time code meant for the line before it.
+        var workingRows = Subtitles.Where(p => !p.IsReferenceOnly).ToList();
+        if (subtitle.Paragraphs.Count != workingRows.Count)
         {
-            var message = "The time code import subtitle does not have the same number of lines as the current subtitle." + Environment.NewLine
-                + "Imported lines: " + subtitle.Paragraphs.Count + Environment.NewLine
-                + "Current lines: " + Subtitles.Count + Environment.NewLine
-                + Environment.NewLine +
-                "Do you want to continue anyway?";
-
+            var message = string.Format(Se.Language.File.Import.TimeCodesDifferentNumberOfLinesXY, subtitle.Paragraphs.Count, workingRows.Count);
             var answer = await MessageBox.Show(Window, Se.Language.General.Import, message, MessageBoxButtons.YesNoCancel,
-                MessageBoxIcon.Error);
+                MessageBoxIcon.Question);
 
             if (answer != MessageBoxResult.Yes)
             {
@@ -6523,13 +6701,16 @@ public partial class MainViewModel :
             }
         }
 
-        for (var i = 0; i < Subtitles.Count && i < subtitle.Paragraphs.Count; i++)
+        var count = 0;
+        for (var i = 0; i < workingRows.Count && i < subtitle.Paragraphs.Count; i++)
         {
-            Subtitles[i].SetStartTimeOnly(subtitle.Paragraphs[i].StartTime.TimeSpan);
-            Subtitles[i].EndTime = subtitle.Paragraphs[i].EndTime.TimeSpan;
+            workingRows[i].SetStartTimeOnly(subtitle.Paragraphs[i].StartTime.TimeSpan);
+            workingRows[i].EndTime = subtitle.Paragraphs[i].EndTime.TimeSpan;
+            count++;
         }
 
         _updateAudioVisualizer = true;
+        ShowStatus(string.Format(Se.Language.File.Import.TimeCodesImportedFromXY, Path.GetFileName(fileName), count));
         _shortcutManager.ClearKeys();
     }
 
@@ -11188,6 +11369,23 @@ public partial class MainViewModel :
         ShowStatus(string.Format(Se.Language.Main.RuleProfileIsX, profile.Name));
     }
 
+    /// <summary>
+    /// Toolbar "Speech to text": with more than one line selected only those lines are
+    /// transcribed, otherwise the whole video (#16928). Menus and shortcuts keep their own scope.
+    /// </summary>
+    [RelayCommand]
+    private async Task ToolbarSpeechToText()
+    {
+        if (SubtitleGridSelectedItems.Count > 1 && !string.IsNullOrEmpty(_videoFileName))
+        {
+            await SpeechToTextSelectedLines();
+        }
+        else
+        {
+            await ShowSpeechToTextWhisper();
+        }
+    }
+
     [RelayCommand]
     private async Task ShowSpeechToTextWhisper()
     {
@@ -11664,7 +11862,25 @@ public partial class MainViewModel :
 
     private void ResetPlaySelection()
     {
+        ClearSubtitleEndPreview();
         _playSelectionItem = null;
+    }
+
+    private void FinishPlaySelection(VideoPlayerControl vp, double startSeconds, double endSeconds)
+    {
+        PauseVideoAndFreezePlayhead(vp);
+        ClearSubtitleEndPreview();
+
+        // Park on the line's last visible frame. mpv hides the line at its end time (#13429).
+        var fps = Se.Settings.General.CurrentFrameRate;
+        var frameSeconds = fps >= 10 ? 1.0 / fps : 0.04;
+        var stopSeconds = Math.Max(startSeconds, endSeconds - frameSeconds);
+        SeekVideoPlayer(vp, stopSeconds);
+        PinPlayheadTo(stopSeconds);
+
+        // This is not a user scrub. Keep the played line selected at a shared boundary (#13331).
+        _pausedSelectLastSeconds = stopSeconds;
+        ResetPlaySelection();
     }
 
     [RelayCommand]
@@ -11968,6 +12184,11 @@ public partial class MainViewModel :
             case OpenFromUrlMode.OpenOnline:
                 await VideoOpenFile(url);
                 SetSubtitleFileNameFromVideoIfEmpty(url);
+                if (!await WaitForOnlineVideoLoadedAsync(url))
+                {
+                    break;
+                }
+
                 if (result.DownloadSubtitles)
                 {
                     // No video on disk — fetch subs to a temp dir, show picker, then
@@ -11995,6 +12216,65 @@ public partial class MainViewModel :
                 break;
         }
     }
+
+    /// <summary>
+    /// Shows "Loading online video..." until the stream opened by "Open online" is playable.
+    /// Opening a URL returns as soon as the player has queued it, while the player still has to
+    /// resolve it via yt-dlp and buffer the stream - often many seconds of an empty player with
+    /// no sign that anything is happening (#17001). The player reports no load failure, so the
+    /// wait ends on a known duration, on Cancel (which closes the video), when another video
+    /// replaces this one, or after a timeout. Returns false when the user cancelled.
+    /// </summary>
+    private async Task<bool> WaitForOnlineVideoLoadedAsync(string url, int timeoutSeconds = 90)
+    {
+        var vp = GetVideoPlayerControl();
+        if (vp == null || Window == null || IsOnlineVideoReady(vp))
+        {
+            return true;
+        }
+
+        var pleaseWaitVm = _windowService.ShowWindow<PleaseWaitWindow, PleaseWaitViewModel>(Window, (_, vm) =>
+        {
+            vm.StatusText = Se.Language.Video.OpenFromUrlLoadingVideo;
+            vm.CanCancel = true;
+        });
+
+        try
+        {
+            var end = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+            while (DateTime.UtcNow < end)
+            {
+                if (pleaseWaitVm.IsCancelled)
+                {
+                    if (_videoFileName == url)
+                    {
+                        VideoCloseFile();
+                    }
+
+                    return false;
+                }
+
+                // A video opened meanwhile (the wait window is not modal) or a layout rebuild
+                // that disposed the control ends this wait - it is no longer about this stream.
+                vp = GetVideoPlayerControl();
+                if (vp == null || vp.IsDisposed || _videoFileName != url || IsOnlineVideoReady(vp))
+                {
+                    return true;
+                }
+
+                await Task.Delay(200);
+            }
+
+            ShowStatus(Se.Language.Video.OpenFromUrlStillLoadingVideo, 6000);
+            return true;
+        }
+        finally
+        {
+            pleaseWaitVm.Close();
+        }
+    }
+
+    private static bool IsOnlineVideoReady(VideoPlayerControl vp) => vp.VideoPlayer.Duration > 0.001;
 
     /// <summary>
     /// Streaming-mode helper: runs yt-dlp once to write every available subtitle
@@ -12209,6 +12489,13 @@ public partial class MainViewModel :
             return;
         }
 
+        // yt-dlp needs ffmpeg to merge the separate video and audio streams most sites serve;
+        // without one it leaves two unmerged files and the download fails (#17001).
+        if (!await RequireFfmpegOk())
+        {
+            return;
+        }
+
         var suggestedName = await MakeDownloadSuggestedFileNameAsync(url);
         var outputPath = await _fileHelper.PickSaveFile(Window, ".mkv", suggestedName, Se.Language.General.SaveVideoAsVideoTitle);
         if (string.IsNullOrEmpty(outputPath))
@@ -12319,7 +12606,7 @@ public partial class MainViewModel :
         // tried out without reopening it; "Cancel" just closes and keeps what was applied.
         await ShowDialogAsync<SetVideoOffsetWindow, SetVideoOffsetViewModel>(vm =>
         {
-            vm.Initialize(ApplyVideoOffset, ResetVideoOffset);
+            vm.Initialize(ApplyVideoOffset, ResetVideoOffset, _videoFileName);
         });
     }
 
@@ -14495,6 +14782,23 @@ public partial class MainViewModel :
         }
     }
 
+    /// <summary>
+    /// Toolbar "Auto-translate": with more than one line selected only those lines are translated,
+    /// otherwise the whole subtitle (#16928). Menus and shortcuts keep their own fixed scope.
+    /// </summary>
+    [RelayCommand]
+    private async Task ToolbarAutoTranslate()
+    {
+        if (SubtitleGridSelectedItems.Count > 1)
+        {
+            await AutoTranslateSelectedLines(autoStart: false);
+        }
+        else
+        {
+            await ShowAutoTranslate();
+        }
+    }
+
     [RelayCommand]
     private async Task ShowAutoTranslate()
     {
@@ -15412,6 +15716,7 @@ public partial class MainViewModel :
 
     private bool _oldGenerateSpectrogram;
     private string _oldSpectrogramStyle = string.Empty;
+    private bool _oldFfmpegUseCenterChannelOnly;
 
     // Set for the ApplySettings that follows a settings import or reset: the layout sizes and
     // the waveform zoom then come from the settings, not from what is on screen (#16213).
@@ -15422,6 +15727,7 @@ public partial class MainViewModel :
     {
         _oldGenerateSpectrogram = Se.Settings.Waveform.GenerateSpectrogram;
         _oldSpectrogramStyle = Se.Settings.Waveform.SpectrogramStyle;
+        _oldFfmpegUseCenterChannelOnly = Se.Settings.General.FfmpegUseCenterChannelOnly;
 
         var oldSettngsSerialized = SettingsChangeSnapshot.Take();
 
@@ -15716,6 +16022,18 @@ public partial class MainViewModel :
             InitializeFfmpeg();
             LoadShortcuts();
 
+            // The cached waveform/spectrogram file names only know the video and the audio track,
+            // so a waveform extracted with all channels kept being shown after turning on "Use only
+            // front center channel" (and the other way around) - issue #17090. Every cached file was
+            // extracted with the old channel setting, so drop them all; the current video is
+            // loaded again below, the others are extracted again when opened.
+            var centerChannelChanged = _oldFfmpegUseCenterChannelOnly != Se.Settings.General.FfmpegUseCenterChannelOnly;
+            _oldFfmpegUseCenterChannelOnly = Se.Settings.General.FfmpegUseCenterChannelOnly;
+            if (centerChannelChanged)
+            {
+                SettingsViewModel.DeleteWaveformAndSpectrogramFiles();
+            }
+
             if (!string.IsNullOrEmpty(_videoFileName))
             {
                 if (_oldGenerateSpectrogram == false && Se.Settings.Waveform.GenerateSpectrogram ||
@@ -15752,6 +16070,12 @@ public partial class MainViewModel :
                     Se.Settings.Waveform.LastDisplayMode = WaveformDisplayMode.OnlyWaveform.ToString();
                     AudioVisualizer?.SetSpectrogram(null);
                     AudioVisualizer?.SetDisplayMode(WaveformDisplayMode.OnlyWaveform);
+                }
+                else if (centerChannelChanged)
+                {
+                    // Like an audio track switch: extract again if auto-generate is on,
+                    // otherwise show the click-to-generate hint.
+                    ReloadWaveformForCurrentAudioTrack();
                 }
 
                 _oldGenerateSpectrogram = Se.Settings.Waveform.GenerateSpectrogram;
@@ -15898,6 +16222,7 @@ public partial class MainViewModel :
         ShowColumnPixelWidth = general.ShowColumnPixelWidth;
         ShowColumnLayer = general.ShowColumnLayer && IsFormatAssa; // the layer column is ASSA only
         ShowColumnForced = general.ShowColumnForced;
+        ShowColumnOcrImage = general.ShowColumnOcrImage;
         SubtitleGridColumnManager?.ApplyOrder(general.SubtitleGridColumnOrder);
     }
 
@@ -16625,6 +16950,15 @@ public partial class MainViewModel :
         Se.Settings.General.ShowColumnGap = !Se.Settings.General.ShowColumnGap;
         ShowColumnGap = Se.Settings.General.ShowColumnGap;
         AutoFitColumns();
+        // Gap errors move between the Gap cell and the Show/Hide cells with the column's
+        // visibility - post the refresh after the layout pass (see ToggleShowColumnCps).
+        Dispatcher.UIThread.Post(() =>
+        {
+            foreach (var row in Subtitles)
+            {
+                row.RefreshAfterSettingsChanged();
+            }
+        });
     }
 
     [RelayCommand]
@@ -16711,6 +17045,75 @@ public partial class MainViewModel :
         AutoFitColumns();
     }
 
+    /// <summary>
+    /// Shows the original image of the selected line after OCR (#17066), like Ctrl+P in the OCR
+    /// window: left/right step through the lines and move the grid selection along.
+    /// </summary>
+    [RelayCommand]
+    private async Task ShowOcrImage()
+    {
+        var line = SelectedSubtitle;
+        if (Window == null || line == null || !HasOcrImageSource)
+        {
+            return;
+        }
+
+        var item = MakeOcrImageItem(line);
+        if (item == null)
+        {
+            ShowStatus(Se.Language.Main.NoOcrImageForLine);
+            return;
+        }
+
+        await ShowDialogAsync<ShowImageWindow, ShowImageViewModel>(vm =>
+        {
+            vm.Initialize(item.Title, item.Bitmap, item.Text);
+            vm.Navigate = direction =>
+            {
+                var index = Subtitles.IndexOf(line) + direction;
+                while (index >= 0 && index < Subtitles.Count)
+                {
+                    var next = Subtitles[index];
+                    var nextItem = next.IsHidden ? null : MakeOcrImageItem(next);
+                    if (nextItem != null)
+                    {
+                        line = next;
+                        SelectAndScrollToRow(index, next, restoreGridFocus: false);
+                        return nextItem;
+                    }
+
+                    index += direction;
+                }
+
+                return null;
+            };
+        });
+    }
+
+    private ShowImageItem? MakeOcrImageItem(SubtitleLineViewModel line)
+    {
+        var index = _ocrImageSourceHolder.GetSourceIndex(line.Id, line.StartTime, line.EndTime);
+        var bitmap = OcrSourceImage.GetCroppedBitmap(_ocrImageSourceHolder.Source, index);
+        return bitmap == null
+            ? null
+            : new ShowImageItem($"{Se.Language.Ocr.OcrImage} - #{line.Number}", bitmap, line.Text);
+    }
+
+    /// <summary>The OCR image column's cell image for a line (#17066), or null when it has none.</summary>
+    public Avalonia.Media.Imaging.Bitmap? GetOcrImage(SubtitleLineViewModel line)
+    {
+        var index = _ocrImageSourceHolder.GetSourceIndex(line.Id, line.StartTime, line.EndTime);
+        return OcrSourceImage.GetCroppedBitmap(_ocrImageSourceHolder.Source, index);
+    }
+
+    [RelayCommand]
+    private void ToggleShowColumnOcrImage()
+    {
+        Se.Settings.General.ShowColumnOcrImage = !Se.Settings.General.ShowColumnOcrImage;
+        ShowColumnOcrImage = Se.Settings.General.ShowColumnOcrImage;
+        AutoFitColumns();
+    }
+
     [RelayCommand]
     private void ToggleShowColumnLayer()
     {
@@ -16752,6 +17155,14 @@ public partial class MainViewModel :
             new(Se.Language.General.PixelWidth, true, ShowColumnPixelWidth, InitListViewAndEditBox.SubtitleGridColumnKeys.PixelWidth) { DefaultIsVisible = defaults.ShowColumnPixelWidth },
             new(Se.Language.General.Layer, true, ShowColumnLayer, InitListViewAndEditBox.SubtitleGridColumnKeys.Layer) { DefaultIsVisible = defaults.ShowColumnLayer },
         };
+
+        // The OCR image column only exists while images from the last OCR session are kept (#17066).
+        if (HasOcrImageSource)
+        {
+            var textIndex = entries.FindIndex(e => e.Keys[0] == InitListViewAndEditBox.SubtitleGridColumnKeys.Text);
+            entries.Insert(Math.Max(0, textIndex),
+                new(Se.Language.Ocr.OcrImage, true, ShowColumnOcrImage, InitListViewAndEditBox.SubtitleGridColumnKeys.OcrImage) { DefaultIsVisible = defaults.ShowColumnOcrImage });
+        }
 
         var result = await _windowService.ShowDialogAsync<GridColumnsWindow, GridColumnsViewModel>(Window, vm =>
         {
@@ -16811,6 +17222,10 @@ public partial class MainViewModel :
             case InitListViewAndEditBox.SubtitleGridColumnKeys.Forced:
                 Se.Settings.General.ShowColumnForced = isVisible;
                 ShowColumnForced = isVisible;
+                break;
+            case InitListViewAndEditBox.SubtitleGridColumnKeys.OcrImage:
+                Se.Settings.General.ShowColumnOcrImage = isVisible;
+                ShowColumnOcrImage = isVisible;
                 break;
             case InitListViewAndEditBox.SubtitleGridColumnKeys.Style:
                 Se.Settings.General.ShowColumnStyle = isVisible;
@@ -17815,7 +18230,7 @@ public partial class MainViewModel :
     /// is enabled, so the playhead lands exactly on a frame. Returns the value unchanged when the
     /// setting is off or no usable frame rate is available.
     /// </summary>
-    private static double SnapSecondsToFrame(double seconds)
+    private double SnapSecondsToFrame(double seconds)
     {
         if (!Se.Settings.Waveform.SnapToFrames)
         {
@@ -17828,8 +18243,7 @@ public partial class MainViewModel :
             return seconds;
         }
 
-        var frameDur = 1.0 / frameRate;
-        return Math.Round(seconds / frameDur, MidpointRounding.AwayFromZero) * frameDur;
+        return FrameGrid.Snap(seconds, 1.0 / frameRate, FrameGridOffsetSeconds);
     }
 
     [RelayCommand]
@@ -18492,7 +18906,43 @@ public partial class MainViewModel :
     }
 
     [RelayCommand]
-    private async Task ShowColorPicker()
+    private Task ShowColorPicker()
+    {
+        return ShowColorPickerAndApply(ColorTextBoxIfSelected);
+    }
+
+    /// <summary>
+    /// Color picker for the button under the text box: when a single line is selected and the
+    /// text box has a text selection, only that text is colored (#17141). The selection is
+    /// captured before the dialog opens, as clicking the button moves focus away from the text box.
+    /// </summary>
+    [RelayCommand]
+    private Task ShowColorPickerOrSelectedText()
+    {
+        var selectedItems = GetSelectedEditableSubtitles();
+        var tb = GetFormattingTextBox();
+        var selectionStart = Math.Min(tb.SelectionStart, tb.SelectionEnd);
+        var selectionEnd = Math.Max(tb.SelectionStart, tb.SelectionEnd);
+        if (selectedItems.Count != 1 || selectionEnd <= selectionStart)
+        {
+            return ShowColorPickerAndApply(ColorTextBoxIfSelected);
+        }
+
+        return ShowColorPickerAndApply(color =>
+        {
+            if (tb.Text == null || selectionEnd > tb.Text.Length)
+            {
+                return false;
+            }
+
+            tb.SelectionStart = selectionStart;
+            tb.SelectionEnd = selectionEnd;
+            SetTextBoxColor(tb, color);
+            return true;
+        });
+    }
+
+    private async Task ShowColorPickerAndApply(Func<Color, bool> colorTextBoxSelection)
     {
         var selectedItems = GetSelectedEditableSubtitles();
         if (selectedItems.Count == 0)
@@ -18502,7 +18952,7 @@ public partial class MainViewModel :
 
         if (IsFormatTeletext)
         {
-            await ShowTeletextColorPicker(selectedItems);
+            await ShowTeletextColorPicker(selectedItems, colorTextBoxSelection);
             return;
         }
 
@@ -18512,7 +18962,7 @@ public partial class MainViewModel :
             return;
         }
 
-        if (ColorTextBoxIfSelected(result.SelectedColor))
+        if (colorTextBoxSelection(result.SelectedColor))
         {
             return;
         }
@@ -18528,7 +18978,7 @@ public partial class MainViewModel :
     /// DVB teletext gets the Level 2.5 additions on top: the half intensity CLUT 1
     /// colors and a free color choice via a redefinable colour map entry.
     /// </summary>
-    private async Task ShowTeletextColorPicker(List<SubtitleLineViewModel> selectedItems)
+    private async Task ShowTeletextColorPicker(List<SubtitleLineViewModel> selectedItems, Func<Color, bool> colorTextBoxSelection)
     {
         var isLevel25 = SelectedSubtitleFormat is DvbTeletext;
         var result = await ShowDialogAsync<PickTeletextColorWindow, PickTeletextColorViewModel>(
@@ -18554,7 +19004,7 @@ public partial class MainViewModel :
                 return;
             }
 
-            if (ColorTextBoxIfSelected(customResult.SelectedColor))
+            if (colorTextBoxSelection(customResult.SelectedColor))
             {
                 return;
             }
@@ -18564,7 +19014,7 @@ public partial class MainViewModel :
             return;
         }
 
-        if (ColorTextBoxIfSelected(result.SelectedColor))
+        if (colorTextBoxSelection(result.SelectedColor))
         {
             return;
         }
@@ -21055,6 +21505,7 @@ public partial class MainViewModel :
         _fullScreenVideoPlayerControl.PreviousSubtitleCommand = PlayPreviousCommand;
         _fullScreenVideoPlayerControl.NextSubtitleCommand = PlayNextCommand;
         _fullScreenVideoPlayerControl.ToggleSubtitlesCommand = ToggleSubtitlesOnVideoPlayerCommand;
+        _fullScreenVideoPlayerControl.CycleVideoFlipCommand = CycleVideoFlipCommand;
         _fullScreenVideoPlayerControl.SubtitlesOnVideoIsVisible = _mpvReloader.SubtitlesVisible;
         _fullScreenVideoPlayerControl.SubtitleButtonsIsVisible = true;
         _fullScreenVideoPlayerControl.PlaybackSpeedCommand = SetPlaybackSpeedCommand;
@@ -21842,7 +22293,7 @@ public partial class MainViewModel :
             return;
         }
 
-        var result = await ShowDialogAsync<ColorPickerWindow, ColorPickerViewModel>();
+        var result = await ShowDialogAsync<ColorPickerWindow, ColorPickerViewModel>(vm => vm.Initialize(Se.Settings.Tools.LastColorPickerColor.FromHexToColor()));
         if (!result.OkPressed)
         {
             return;
@@ -22435,6 +22886,35 @@ public partial class MainViewModel :
             for (var i = index; i < Subtitles.Count; i++)
             {
                 var subtitle = Subtitles[i];
+                subtitle.SetStartTimeKeepDuration(subtitle.StartTime + difference);
+            }
+
+            _updateAudioVisualizer = true;
+        });
+    }
+
+    // #16934: SE 4's "Set start, offset the whole subtitle" - like "offset the rest", but the
+    // lines before the selected one move by the same amount too.
+    [RelayCommand]
+    private void WaveformSetStartAndOffsetTheWholeSubtitle()
+    {
+        var s = SelectedSubtitle;
+        var vp = GetVideoPlayerControl();
+        if (s == null || vp == null || AreTimeCodesLocked || !Subtitles.Contains(s))
+        {
+            return;
+        }
+
+        var difference = TimeSpan.FromSeconds(vp.Position) - s.StartTime;
+        if (Math.Abs(difference.TotalMilliseconds) < 0.01)
+        {
+            return;
+        }
+
+        RunWithoutChangeDetection(() =>
+        {
+            foreach (var subtitle in Subtitles)
+            {
                 subtitle.SetStartTimeKeepDuration(subtitle.StartTime + difference);
             }
 
@@ -25521,6 +26001,7 @@ public partial class MainViewModel :
                     break;
                 case InitListViewAndEditBox.SubtitleGridColumnKeys.Text:
                 case InitListViewAndEditBox.SubtitleGridColumnKeys.OriginalText:
+                case InitListViewAndEditBox.SubtitleGridColumnKeys.OcrImage:
                     column.Width = new GridLength(1, GridUnitType.Star);
                     break;
             }
@@ -26497,8 +26978,7 @@ public partial class MainViewModel :
         // Drop any image source kept from a previous OCR session; the image-import branches
         // below re-populate it via the OCR window, while plain text subtitles leave it cleared
         // so spell check does not show unrelated images (#11719).
-        _ocrImageSourceHolder.Source = null;
-        _ocrImageSourceHolder.FileName = null;
+        _ocrImageSourceHolder.Clear();
 
         // Lower case: every check below compares with lower-case extensions, and DVD/Blu-ray rips
         // are often upper case (MOVIE.SUP, 00001.M2TS) - those fell through to the text formats.
@@ -27178,8 +27658,8 @@ public partial class MainViewModel :
             // Never save back over the audio file: ResetSubtitle() above cleared _converted, and
             // the loaded format (LRC) matches the selected one, so Ctrl+S (or auto-save) wrote the
             // LRC text over the .opus (#15213). Suggest a subtitle file next to it and route Save
-            // through "Save as".
-            if (isAudioFile)
+            // through "Save as". Same for a subtitle list read from a Word .doc/.docx.
+            if (isAudioFile || WordDocumentReader.IsWordDocument(fileName))
             {
                 _subtitleFileName = Path.ChangeExtension(fileName, SelectedSubtitleFormat.Extension);
                 _converted = true;
@@ -27598,7 +28078,7 @@ public partial class MainViewModel :
     {
         Dispatcher.UIThread.Post(async () =>
         {
-            var result = await ShowDialogAsync<OcrWindow, OcrViewModel>(vm => { vm.InitializeBdn(subtitle, fileName, false); });
+            var result = await ShowDialogAsync<OcrWindow, OcrViewModel>(vm => { vm.InitializeBdn(subtitle, fileName); });
 
             if (result.OkPressed)
             {
@@ -29859,7 +30339,7 @@ public partial class MainViewModel :
             return true;
         }
 
-        var limits = format.FormatLimits;
+        var limits = SubtitleFormatLimits.ForFormat(format);
         if (limits == null)
         {
             return true;
@@ -29872,7 +30352,7 @@ public partial class MainViewModel :
         }
 
         var vm = await ShowDialogAsync<FormatLimitWarningWindow, FormatLimitWarningViewModel>(
-            vm => vm.Initialize(format, limits, violating));
+            vm => vm.Initialize(format, limits, violating, subtitle));
         return vm.SaveAnywayPressed;
     }
 
@@ -30464,8 +30944,9 @@ public partial class MainViewModel :
     /// <see cref="Program.PendingVideoToOpen"/> (CLI arguments, or a macOS File activation
     /// from a Finder launch) into this window, restoring the saved layout first.
     /// </summary>
-    private async Task OpenPendingStartupFilesAsync(bool delayForLayout)
+    private async Task OpenPendingStartupFilesAsync()
     {
+        await _startupLayoutReady.Task;
         if (Se.Settings.General.RememberPositionAndSize)
         {
             if (Se.Settings.General.UndockVideoControls)
@@ -30474,11 +30955,6 @@ public partial class MainViewModel :
             }
 
             InitLayout.RestoreLayoutPositions(Se.Settings.Appearance.CurrentLayoutPositions, ContentGrid.Children.FirstOrDefault() as Grid);
-        }
-
-        if (delayForLayout)
-        {
-            await Task.Delay(100);
         }
 
         var hasCliVideo = !string.IsNullOrEmpty(Program.PendingVideoToOpen);
@@ -30520,7 +30996,7 @@ public partial class MainViewModel :
                 if (!string.IsNullOrEmpty(Program.PendingFileToOpen) ||
                     !string.IsNullOrEmpty(Program.PendingVideoToOpen))
                 {
-                    await OpenPendingStartupFilesAsync(delayForLayout: false);
+                    await OpenPendingStartupFilesAsync();
                 }
             }
             catch (Exception e)
@@ -30529,6 +31005,8 @@ public partial class MainViewModel :
             }
         });
     }
+
+    internal void MarkStartupLayoutReady() => _startupLayoutReady.TrySetResult();
 
     internal void OnLoaded()
     {
@@ -30587,7 +31065,7 @@ public partial class MainViewModel :
             Program.StartupFileDecisionDone = true;
             Dispatcher.UIThread.Post(async void () =>
             {
-                await OpenPendingStartupFilesAsync(delayForLayout: true);
+                await OpenPendingStartupFilesAsync();
             });
         }
         else if (Se.Settings.File.OpenLastFileOnStart && Se.Settings.File.ShowRecentFiles)
@@ -30601,7 +31079,12 @@ public partial class MainViewModel :
                     {
                         // Delay to allow Activated event to set FileOpenedViaActivation flag, the Activated event fires asynchronously during startup
                         // and may not have completed by the time OnLoaded runs so wait and recheck the flag
-                        await Task.Delay(100);
+                        if (OperatingSystem.IsMacOS())
+                        {
+                            await Task.Delay(100);
+                        }
+
+                        await _startupLayoutReady.Task;
                         Program.StartupFileDecisionDone = true;
 
                         if (!string.IsNullOrEmpty(Program.PendingFileToOpen) ||
@@ -30610,7 +31093,7 @@ public partial class MainViewModel :
                             // A macOS File activation landed during the grace delay (cold
                             // launch via a Finder double-click): open that file in this
                             // still-empty window instead of the last-used one.
-                            await OpenPendingStartupFilesAsync(delayForLayout: false);
+                            await OpenPendingStartupFilesAsync();
                             return;
                         }
 
@@ -30622,7 +31105,6 @@ public partial class MainViewModel :
 
                         bool skipLoadVideo = false;
                         _videoFileName = first.VideoFileName;
-                        await Task.Delay(25);
 
                         if (Se.Settings.General.RememberPositionAndSize)
                         {
@@ -30842,6 +31324,7 @@ public partial class MainViewModel :
 
     private async Task VideoOpenFile(string videoFileName, int desiredAudioTrackId = -1, double startPositionSeconds = 0) // OpenVideoFile
     {
+        await _startupFfmpeg;
         var vp = GetVideoPlayerControl();
         if (vp == null)
         {
@@ -30868,8 +31351,10 @@ public partial class MainViewModel :
 
         _videoOpenTokenSource?.Cancel();
         _audioTrack = null;
+        ClearSubtitleEndPreview();
         await vp.Open(videoFileName, startPositionSeconds);
         _videoFileName = videoFileName;
+        UpdateFrameGridOffset(videoFileName);
         RefreshSubtitlePreview();
 
         if (IsValidUrl(videoFileName))
@@ -31384,6 +31869,19 @@ public partial class MainViewModel :
         var oldHeader = _subtitle.Header;
         _subtitle.Header = AdvancedSubStationAlpha.SetResolution(_subtitle.Header, _mediaInfo.Dimension.Width, _mediaInfo.Dimension.Height);
 
+        // A script that named no resolution is being authored for this video now: also give it
+        // LayoutRes = the video's display size, as the libass format guide asks for new files, so
+        // it keeps rendering the same on other resolutions of the same video (#16933).
+        var hadPlayRes = !string.IsNullOrEmpty(oldHeader) &&
+                         oldHeader.Contains("[V4+ Styles]", StringComparison.OrdinalIgnoreCase) &&
+                         TryGetPlayRes(oldHeader, "PlayResX", out _) &&
+                         TryGetPlayRes(oldHeader, "PlayResY", out _);
+        if (!hadPlayRes && !AdvancedSubStationAlpha.TryGetLayoutResolution(_subtitle.Header, out _, out _))
+        {
+            var display = _mediaInfo.DisplayDimension;
+            _subtitle.Header = AdvancedSubStationAlpha.SetLayoutResolution(_subtitle.Header, display.Width, display.Height);
+        }
+
         if (!Se.Settings.Assa.AutoSetResolutionConvert || oldHeader == _subtitle.Header)
         {
             return;
@@ -31855,7 +32353,9 @@ public partial class MainViewModel :
             {
                 WaveformGeneratingText = Se.Language.Main.GeneratingWaveformDotDotDot;
                 using var waveFile = new WavePeakGenerator2(tempWaveFileName);
-                var wavePeaks = waveFile.GeneratePeaks(0, peakWaveFileName);
+                // The wave file starts at the file's start time; the player may not (#16966).
+                var delayMilliseconds = WaveFileExtractor.GetTimelineOffsetMilliseconds(videoFileName);
+                var wavePeaks = waveFile.GeneratePeaks(delayMilliseconds, peakWaveFileName);
 
                 if (WasCancelled())
                 {
@@ -31866,7 +32366,7 @@ public partial class MainViewModel :
                 if (Se.Settings.Waveform.GenerateSpectrogram)
                 {
                     WaveformGeneratingText = Se.Language.Main.GeneratingSpectrogramDotDotDot;
-                    var spectrogram = waveFile.GenerateSpectrogram(0, spectrogramFolderName, _videoOpenTokenSource.Token);
+                    var spectrogram = waveFile.GenerateSpectrogram(delayMilliseconds, spectrogramFolderName, _videoOpenTokenSource.Token);
                     // On the UI thread: SetSpectrogram synchronously disposes the SKBitmaps
                     // DrawSpectrogram is handing to Skia, and this method runs on the
                     // extraction worker (everything else here marshals the same way).
@@ -31997,6 +32497,9 @@ public partial class MainViewModel :
         var argumentsFormat = Se.Settings.Video.ShowChangesFFmpegArguments;
         var arguments = string.Format(argumentsFormat, videoFileName, threshold);
 
+        // ffmpeg's "pts_time" counts from the file's start time, the player may not (#16966).
+        var timelineOffsetSeconds = WaveFileExtractor.GetTimelineOffsetMilliseconds(videoFileName) / 1000.0;
+
         // Filled on ffmpeg's stderr callback thread; the UI only ever gets snapshots of it
         // (see PublishShotChanges). The waveform render loop binary-searches ShotChanges at
         // ~60 fps, so handing it a list a background thread keeps Add'ing to could tear a
@@ -32018,7 +32521,7 @@ public partial class MainViewModel :
                 {
                     lock (collected)
                     {
-                        collected.Add(seconds);
+                        collected.Add(seconds + timelineOffsetSeconds);
                     }
                 }
             }
@@ -32134,11 +32637,39 @@ public partial class MainViewModel :
         }
     }
 
+    /// <summary>
+    /// This window's video's first frame time in seconds (0 with no video). Per window, not
+    /// app-wide: File &gt; New window opens editor windows with videos of their own.
+    /// </summary>
+    internal double FrameGridOffsetSeconds { get; private set; }
+
+    /// <summary>
+    /// Frame snapping counts frames from the video's first frame, which sits at the file's start
+    /// time on the player's timeline (#17149). Looking it up runs ffmpeg, so it is done off the UI thread.
+    /// </summary>
+    private void UpdateFrameGridOffset(string videoFileName)
+    {
+        FrameGridOffsetSeconds = 0;
+        _ = Task.Run(() =>
+        {
+            var offsetSeconds = WaveFileExtractor.GetTimelineOffsetMilliseconds(videoFileName) / 1000.0;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (string.Equals(_videoFileName, videoFileName, StringComparison.Ordinal))
+                {
+                    FrameGridOffsetSeconds = FrameGrid.NormalizeOffset(offsetSeconds);
+                }
+            });
+        });
+    }
+
     private void VideoCloseFile()
     {
         _videoOpenTokenSource?.Cancel();
+        ClearSubtitleEndPreview();
         GetVideoPlayerControl()?.Close();
         _videoFileName = string.Empty;
+        FrameGridOffsetSeconds = 0;
         IsVideoLoaded = false;
         _mediaInfo = null;
 
@@ -33202,6 +33733,8 @@ public partial class MainViewModel :
         ShowAutoTranslateSelectedLines = selectedCount > 0;
         HasMultipleLinesSelected = selectedCount > 1;
         ShowColumnLayerFlyoutMenuItem = IsFormatAssa;
+        IsShowOcrImageMenuItemVisible = HasOcrImageSource && !IsSubtitleGridFlyoutHeaderVisible && selectedCount == 1;
+        IsShowOcrImageColumnMenuItemVisible = HasOcrImageSource && IsSubtitleGridFlyoutHeaderVisible;
 
         if (IsSubtitleGridFlyoutHeaderVisible)
         {
@@ -34769,6 +35302,16 @@ public partial class MainViewModel :
                         return;
                     }
 
+                    // Bare Delete/Backspace always edit text in a text input, like SE 4 - with
+                    // "allow single-letter shortcuts in text box" on, a General-scope binding such
+                    // as "Delete selection (everywhere)" on Delete removed the whole subtitle line
+                    // instead of one character (#17117). Modified chords (Shift+Delete cut, etc.)
+                    // still reach shortcuts.
+                    if (NonTypingEditKeys.Contains(key) && keyEventArgs.KeyModifiers == KeyModifiers.None)
+                    {
+                        return;
+                    }
+
                     if (!Se.Settings.Tools.AllowSingleLetterShortcutsInTextbox && !AlwaysAllowedSingleKeyShortcuts.Contains(key) && isBareKeyChord)
                     {
                         return; // allow single key shortcuts in text input if enabled in settings, or if it's not an allowed single key shortcut
@@ -36218,6 +36761,7 @@ public partial class MainViewModel :
     private void PinPlayheadTo(double targetSeconds)
     {
         CancelFrameStepPlayBlip(); // any other seek moves the cursor off the stepped-to frame
+        ClearSubtitleEndPreview(); // a seek ends the preview but, like any seek, keeps playing
         _playheadSeekTarget = targetSeconds;
         _playheadSeekTargetTs = Stopwatch.GetTimestamp();
         _playheadEstimateSeconds = targetSeconds;
@@ -36381,30 +36925,14 @@ public partial class MainViewModel :
 
                     _playStartGate.PlayingObserved();
 
-                    if (_playSelectionItem != null && mediaPlayerSeconds >= _playSelectionItem.EndSeconds)
+                    if (_subtitleEndPreview == null && _playSelectionItem != null &&
+                        mediaPlayerSeconds >= _playSelectionItem.EndSeconds)
                     {
                         var p = _playSelectionItem.GetNextSubtitle(mediaPlayerSeconds);
                         if (p == null)
                         {
-                            PauseVideoAndFreezePlayhead(vp);
-
-                            // Park on the line's last visible frame, not the exact end time: mpv renders
-                            // the sub track itself and hides the line at its end time, so an exact-end stop
-                            // shows a blank frame - or the *next* line on a shared boundary - instead of the
-                            // line that was just played (#13429).
-                            var fps = Se.Settings.General.CurrentFrameRate;
-                            var frameSeconds = fps >= 10 ? 1.0 / fps : 0.04;
-                            var stopSeconds = Math.Max(_playSelectionItem.GetCurrentStartSeconds(),
-                                _playSelectionItem.EndSeconds - frameSeconds);
-
-                            SeekVideoPlayer(vp, stopSeconds);
-                            PinPlayheadTo(stopSeconds);
-
-                            // Stopping here is not a user scrub: without this the "center also while paused"
-                            // branch below sees the play-head jump (its baseline is still where playback
-                            // started) and re-selects the line under the play-head (#13331).
-                            _pausedSelectLastSeconds = stopSeconds;
-                            ResetPlaySelection();
+                            FinishPlaySelection(vp, _playSelectionItem.GetCurrentStartSeconds(),
+                                _playSelectionItem.EndSeconds);
                         }
                         else
                         {
@@ -36451,7 +36979,7 @@ public partial class MainViewModel :
                     // the line instead of stopping there (#14167). It would also let the paused
                     // scrub-select below move the selection off the line about to be played,
                     // which resets the play selection a second way through SelectionChanged.
-                    if (!_playStartGate.IsPending(Stopwatch.GetTimestamp(), Stopwatch.Frequency))
+                    if (_subtitleEndPreview == null && !_playStartGate.IsPending(Stopwatch.GetTimestamp(), Stopwatch.Frequency))
                     {
                         ResetPlaySelection();
 
@@ -36538,6 +37066,7 @@ public partial class MainViewModel :
             // Checked here rather than from the 50 ms position timer so the blip is one frame long
             // instead of one-frame-plus-however-long-that-timer-took-to-notice.
             UpdateFrameStepPlayBlip(vp);
+            UpdateSubtitleEndPreview(vp);
 
             // Always advance the estimate: the 50 ms _positionTimer reads _playheadEstimateSeconds as
             // its source of truth (SelectCurrentSubtitleWhilePlaying, play-selection end detection, the
@@ -36647,7 +37176,22 @@ public partial class MainViewModel :
 
     // Both tick bodies are no-ops without an open video, yet their pumps woke the UI thread
     // ~80 times a second for the whole session - so they only run while a video is loaded.
-    partial void OnIsVideoLoadedChanged(bool value) => UpdateVideoTickPumps();
+    partial void OnIsVideoLoadedChanged(bool value)
+    {
+        UpdateVideoTickPumps();
+        UpdateVideoOffsetButtonVisible();
+    }
+
+    /// <summary>
+    /// The status bar offset button shows while an offset is set (so it can always be changed
+    /// or reset), and - when opted in - also with no offset, but then only with a video loaded,
+    /// like the Video > More menu item (#17080).
+    /// </summary>
+    private void UpdateVideoOffsetButtonVisible()
+    {
+        IsVideoOffsetButtonVisible = Se.Settings.General.CurrentVideoOffsetInMs != 0 ||
+                                     (Se.Settings.Appearance.ShowVideoOffsetInStatusBar && IsVideoLoaded);
+    }
 
     private void UpdateVideoTickPumps()
     {
@@ -37561,6 +38105,7 @@ public partial class MainViewModel :
     /// </summary>
     internal void OnVideoPlayerPositionSet(double newPositionSeconds)
     {
+        ClearSubtitleEndPreview();
         if (_frameStepPlayBlipping)
         {
             // The blip started this playback and its end (which would have paused) will never
@@ -38336,6 +38881,8 @@ public partial class MainViewModel :
     private void UpdateVideoOffsetText()
     {
         IsVideoOffsetVisible = Se.Settings.General.CurrentVideoOffsetInMs != 0;
+        UpdateVideoOffsetButtonVisible();
+        VideoOffsetButtonToolTip = IsVideoOffsetVisible ? Se.Language.General.OffsetTimeCodes : Se.Language.General.SetVideoOffset;
         if (IsVideoOffsetVisible)
         {
             VideoOffsetText = TimeCodeShortDisplay.Format(Se.Settings.General.CurrentVideoOffsetInMs);
@@ -38905,20 +39452,6 @@ public partial class MainViewModel :
         if (s != null)
         {
             SubtitleGrid.SelectedItem = s;
-        }
-    }
-
-    internal void OnWaveformDoubleTapped(object sender, ParagraphEventArgs e)
-    {
-        var vp = GetVideoPlayerControl();
-        if (!string.IsNullOrEmpty(_videoFileName) && vp != null)
-        {
-            vp.Position = e.Seconds;
-            var p = Subtitles.FirstOrDefault(p => p.Id == e.Paragraph.Id);
-            if (p != null)
-            {
-                SelectAndScrollToSubtitle(p);
-            }
         }
     }
 

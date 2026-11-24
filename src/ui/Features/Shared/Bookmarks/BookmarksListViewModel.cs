@@ -171,7 +171,7 @@ public partial class BookmarksListViewModel : ObservableObject
         {
             var result = await MessageBox.Show(
                 Window,
-                Se.Language.General.DeleteCurrentLine,
+                Se.Language.General.Delete,
                 Se.Language.General.BookmarkDeleteSelectedQuestion,
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question);
@@ -202,19 +202,7 @@ public partial class BookmarksListViewModel : ObservableObject
         Window?.Close();
     }
 
-    internal void OnKeyDown(KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape)
-        {
-            e.Handled = true;
-            Window?.Close();
-        }
-        else if (UiUtil.IsHelp(e))
-        {
-            e.Handled = true;
-            UiUtil.ShowHelp("features/subtitle-grid", "bookmarks");
-        }
-    }
+    internal void OnKeyDown(KeyEventArgs e) => UiUtil.CloseOnEscapeOrShowHelp(e, Window, "features/subtitle-grid", "bookmarks");
 
     internal void Initialize(List<SubtitleLineViewModel> allSubtitles)
     {
@@ -233,13 +221,16 @@ public partial class BookmarksListViewModel : ObservableObject
         HasBookmarks = SelectedSubtitle != null;
     }
 
-    internal void OnBookmarksGridDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        Dispatcher.UIThread.Invoke(() => { GoTo(); });
-    }
-
     internal void GridKeyDown(KeyEventArgs e)
     {
+        // Enter on a row goes to it, as double-click does - unhandled it would click Done and just close
+        if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && SelectedSubtitle != null)
+        {
+            e.Handled = true;
+            GoTo();
+            return;
+        }
+
         if (e.Key == Key.Delete)
         {
             e.Handled = true;

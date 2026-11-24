@@ -357,7 +357,7 @@ public class FfmpegGenerator
         string filterParameter;
         if (subtitleIsImage)
         {
-            imageSubtitleInput = $"{GetImageSubtitleOffset(cutStart, assaSubtitleFileName)} -i \"{assaSubtitleFileName}\"";
+            imageSubtitleInput = $"{GetImageSubtitleOffset(cutStart, assaSubtitleFileName, inputVideoFileName)} -i \"{assaSubtitleFileName}\"";
             withSubtitles = mode3D == Export3DMode.None
                 ? $"{mainVideoStream}scale={width}:{height}[video];[{inputCount}:s]scale={width}:{height}[subs];[video][subs]overlay={ImageSubtitleOverlayOptions}"
                 : MakeStereo3DGraph($"{mainVideoStream}scale={width}:{height}", $"[{inputCount}:s]scale={width}:{height}", null, width, height, mode3D, depth3D);
@@ -418,11 +418,13 @@ public class FfmpegGenerator
     /// ffmpeg restarts every input at zero: a video seeked with "-ss" begins at the cut, and a
     /// sup begins at its first segment - so without an offset a sup whose first subtitle is at
     /// 11:19 showed it on the first frame, and every later one that much too early. The offset
-    /// is the sup's own start minus the cut. Empty when that is zero.
+    /// is the sup's own start minus the cut. Empty when that is zero. The sup is on the player's
+    /// timeline, which is ahead of ffmpeg's (the cut) by the video's timeline offset (#16966).
     /// </summary>
-    private static string GetImageSubtitleOffset(string? cutStart, string imageSubtitleFileName)
+    private static string GetImageSubtitleOffset(string? cutStart, string imageSubtitleFileName, string inputVideoFileName)
     {
-        var offset = GetFirstSupSegmentSeconds(imageSubtitleFileName) - GetSeekSeconds(cutStart);
+        var offset = GetFirstSupSegmentSeconds(imageSubtitleFileName) - GetSeekSeconds(cutStart) -
+                     WaveFileExtractor.GetTimelineOffsetMilliseconds(inputVideoFileName) / 1000.0;
         if (Math.Abs(offset) < 0.0005)
         {
             return string.Empty;
@@ -570,6 +572,17 @@ public class FfmpegGenerator
     public static string GetScreenShot(string inputFileName, string timeCode, string colorMatrix = "")
     {
         timeCode = NormalizeFfmpegTimeCode(timeCode);
+
+        // The time is on the player's timeline, "-ss" on ffmpeg's (#16966).
+        if (TryGetFfmpegSeconds(timeCode, out var playerSeconds))
+        {
+            var ffmpegSeconds = WaveFileExtractor.ToFfmpegSeconds(inputFileName, playerSeconds);
+            if (ffmpegSeconds != playerSeconds)
+            {
+                timeCode = ffmpegSeconds.ToString("0.###", CultureInfo.InvariantCulture);
+            }
+        }
+
         var outputFileName = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.png");
         var vfMatrix = string.Empty;
         if (!string.IsNullOrEmpty(colorMatrix))
@@ -1437,6 +1450,26 @@ public class FfmpegGenerator
     }
 
     /// <summary>
+    /// <see cref="ConvertToMono24kHzWav"/>, keeping only the first <paramref name="maxSeconds"/>
+    /// seconds - for engines that reject a longer voice reference outright.
+    /// </summary>
+    public static Process ConvertToMono24kHzWav(string inputFileName, string outputFileName, int maxSeconds)
+    {
+        var process = new Process
+        {
+            StartInfo =
+            {
+                FileName = GetFfmpegLocation(),
+                Arguments = $"-y -i \"{inputFileName}\" -t {maxSeconds.ToString(CultureInfo.InvariantCulture)} -ar 24000 -ac 1 -c:a pcm_s16le \"{outputFileName}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            }
+        };
+
+        return process;
+    }
+
+    /// <summary>
     /// Resamples / mixes the input to mono PCM16 WAV at 22.05 kHz. Used by Confucius4-TTS
     /// (CrispASR) for its voice-cloning reference WAV — the S2A/vocoder chain works at 22.05 kHz
     /// (the reference-mel path reads the file at that rate) while the w2v-BERT/CAM++ encoders
@@ -1811,6 +1844,16 @@ public class FfmpegGenerator
         CutVideoTransitionOptions? transitions,
         string videoEncoding)
     {
+        // The ranges are on the player's timeline; seeks and trims are on ffmpeg's (#16966).
+        var offsetSeconds = WaveFileExtractor.GetTimelineOffsetMilliseconds(inputFileName) / 1000.0;
+        if (offsetSeconds > 0)
+        {
+            ranges = ranges
+                .Select(r => (r.Start.HasValue ? Math.Max(0, r.Start.Value - offsetSeconds) : r.Start,
+                              r.End.HasValue ? Math.Max(0, r.End.Value - offsetSeconds) : r.End))
+                .ToList();
+        }
+
         if (transitions is { UsesPlan: true })
         {
             var plan = CutVideoTransitionPlan.Create(ranges, transitions);
@@ -2301,6 +2344,7 @@ public class FfmpegGenerator
         int sampleRate = 24000,
         double minimumSeconds = 0)
     {
+        (startSeconds, durationSeconds) = WaveFileExtractor.ToFfmpegRange(videoFileName, startSeconds, durationSeconds);
         var start = startSeconds.ToString("0.000", CultureInfo.InvariantCulture);
         var duration = FormatClipDuration(durationSeconds);
 
@@ -2342,6 +2386,7 @@ public class FfmpegGenerator
        int sampleRate = 16000,
        string audioBitRate = "32k")
     {
+        (startSeconds, durationSeconds) = WaveFileExtractor.ToFfmpegRange(videoFileName, startSeconds, durationSeconds);
         var start = startSeconds.ToString("0.000", CultureInfo.InvariantCulture);
         var duration = FormatClipDuration(durationSeconds);
 
