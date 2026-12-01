@@ -196,6 +196,9 @@ namespace Nikse.SubtitleEdit.Core.Common
             return Parse(fileName, useThisEncoding, gate, out _);
         }
 
+        /// <param name="fileName">File name of subtitle to load.</param>
+        /// <param name="useThisEncoding">Encoding to read file with.</param>
+        /// <param name="gate">Runs each format check (IsMine + load), null runs it directly.</param>
         /// <param name="linesRead">The lines of the first read of the file (null if it could not be read) - lets a caller try more formats on an unknown file without reading it again.</param>
         internal static Subtitle Parse(string fileName, Encoding useThisEncoding, IFormatCheckGate gate, out List<string> linesRead)
         {
@@ -272,6 +275,12 @@ namespace Nikse.SubtitleEdit.Core.Common
             return LoadSubtitle(fileName, out encoding, useThisEncoding, batchMode, sourceFrameRate, loadSubtitle, null, out _);
         }
 
+        /// <param name="fileName">File name of subtitle to load.</param>
+        /// <param name="encoding">The encoding the file was read with.</param>
+        /// <param name="useThisEncoding">Encoding to read file with, null to auto-detect.</param>
+        /// <param name="batchMode">True when loading in batch mode.</param>
+        /// <param name="sourceFrameRate">Frame rate for frame based formats, null to use the current one.</param>
+        /// <param name="loadSubtitle">False to only detect the format.</param>
         /// <param name="gate">
         /// Runs each format check (IsMine + load) - lets <see cref="ConcurrentSubtitleParser"/> pick
         /// the format instance and lock. Null runs the check directly on the shared instance.
@@ -469,29 +478,24 @@ namespace Nikse.SubtitleEdit.Core.Common
 
         private static List<string> ReadLinesFromFile(string fileName, Encoding useThisEncoding, out Encoding encoding)
         {
-            StreamReader sr;
+            string text;
             if (useThisEncoding != null)
             {
-                sr = new StreamReader(fileName, useThisEncoding);
+                text = FileUtil.ReadAllTextShared(fileName, useThisEncoding, out encoding);
             }
             else
             {
                 try
                 {
-                    sr = new StreamReader(fileName, LanguageAutoDetect.GetEncodingFromFile(fileName), true);
+                    text = FileUtil.ReadAllTextShared(fileName, LanguageAutoDetect.GetEncodingFromFile(fileName), out encoding);
                 }
                 catch
                 {
-                    var fs = new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    sr = new StreamReader(fs);
+                    text = FileUtil.ReadAllTextShared(fileName, new UTF8Encoding(false, true), out encoding);
                 }
             }
 
-            encoding = sr.CurrentEncoding;
-            var lines = sr.ReadToEnd().SplitToLines();
-            sr.Close();
-            sr.Dispose();
-            return lines;
+            return text.SplitToLines();
         }
 
         private SubtitleFormat FinalizeFormat(string fileName, bool batchMode, double? sourceFrameRate, List<string> lines, SubtitleFormat subtitleFormat, bool loadSubtitle, Subtitle parsed = null)

@@ -149,6 +149,8 @@ public partial class OcrViewModel : ObservableObject
     [ObservableProperty] private string _currentText;
     [ObservableProperty] private bool _isOcrRunning;
     [ObservableProperty] private bool _hasForcedSubtitles;
+    [ObservableProperty] private string _forcedCountText = string.Empty;
+    [ObservableProperty] private string _forcedCountHint = string.Empty;
     [ObservableProperty] private bool _showOnlyForced;
     [ObservableProperty] private bool _isNOcrVisible;
     [ObservableProperty] private bool _isOllamaVisible;
@@ -2387,6 +2389,9 @@ public partial class OcrViewModel : ObservableObject
                     Text = groupText,
                     StartTime = item.StartTime,
                     EndTime = item.EndTime,
+                    // The image's own forced flag (PGS/VobSub/BDN), so the main window's Forced
+                    // column and "Forced lines only..." export work right after OCR (#17294).
+                    Forced = item.IsForced,
                 };
                 OcredSubtitle.Add(line);
                 lineSourceIndices[line.Id] = item.SourceIndex;
@@ -5425,7 +5430,10 @@ public partial class OcrViewModel : ObservableObject
         }
 
         UpdateImagePreProcessingStatus();
-        HasForcedSubtitles = _allOcrSubtitleItems.Any(p => p.IsForced);
+        var forcedCount = _allOcrSubtitleItems.Count(p => p.IsForced);
+        HasForcedSubtitles = forcedCount > 0;
+        ForcedCountText = string.Format(Se.Language.Ocr.XForced, forcedCount);
+        ForcedCountHint = string.Format(Se.Language.Ocr.XOfYLinesFlaggedForced, forcedCount, _allOcrSubtitleItems.Count);
         OcrSubtitleItems = new ObservableCollection<OcrSubtitleItem>(_allOcrSubtitleItems);
 
         // New source, new glyph-height statistics (Blu-ray fonts are much larger than DVD's,

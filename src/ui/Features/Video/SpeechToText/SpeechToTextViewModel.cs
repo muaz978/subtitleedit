@@ -182,6 +182,9 @@ public partial class SpeechToTextViewModel : ObservableObject
     private readonly List<string> _filesToDelete = new();
     private string? _sttTempFolder;
     private readonly ConcurrentQueue<string> _outputText = new();
+
+    /// <summary>The CUDA-fell-back-to-CPU warning (#17216) is shown once per app session.</summary>
+    private static bool _crispAsrGpuFallbackShown;
     private long _startTicks = 0;
     private long _runStartTicks;
     private double _endSeconds;
@@ -449,9 +452,8 @@ public partial class SpeechToTextViewModel : ObservableObject
             }
         }
 
-        // "CPP" is also the value of a never-touched setting, so while no Whisper CPP backend has
-        // been downloaded the CPU backend is not a choice the user made: start on the backend
-        // that fits this computer's GPU instead (#16944). A saved cuBLAS/Vulkan choice is kept.
+        // Recommend a Whisper CPP backend for this computer before the first Whisper CPP download.
+        // Keep a saved cuBLAS/Vulkan choice (#16944).
         if (whisperCppEngine != null &&
             savedChoice is not (WhisperChoice.CppCuBlas or WhisperChoice.CppVulkan or WhisperChoice.CppCuBlasLib))
         {
@@ -2954,6 +2956,19 @@ public partial class SpeechToTextViewModel : ObservableObject
             }
         }
 
+        // A Linux CUDA build without the system CUDA runtime falls back to the CPU without a word
+        // (#17216). Logged for every run, shown once per session for single-file runs.
+        string? crispAsrGpuFallback = null;
+        if (OperatingSystem.IsLinux() &&
+            GetEffectiveSelectedEngine() is ICrispAsrEngine gpuCheckEngine &&
+            CrispAsrGpuFallback.IsCudaCpuFallback(_outputText))
+        {
+            var missing = await Task.Run(() =>
+                CrispAsrGpuFallback.FindMissingLibraries(gpuCheckEngine.GetAndCreateWhisperFolder()));
+            crispAsrGpuFallback = CrispAsrGpuFallback.Describe(missing);
+            Se.WriteToolsLog(crispAsrGpuFallback, true);
+        }
+
         if (_abort)
         {
             // User cancelled mid-run. Leave the dialog open so they can adjust
@@ -2974,6 +2989,13 @@ public partial class SpeechToTextViewModel : ObservableObject
             var settings = Se.Settings.Tools.AudioToText;
             IsTranscribeEnabled = true;
             HideProgressBar();
+
+            if (crispAsrGpuFallback != null && !_crispAsrGpuFallbackShown && Window != null)
+            {
+                _crispAsrGpuFallbackShown = true;
+                await MessageBox.Show(Window, Se.Language.Video.AudioToText.CrispAsrGpuNotUsed,
+                    crispAsrGpuFallback, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
 
             if (_loadedFromStdOut)
             {
@@ -3861,6 +3883,10 @@ public partial class SpeechToTextViewModel : ObservableObject
         if (vm.OkPressed)
         {
             RefreshDownloadStatus(vm.SelectedModel?.Model);
+        }
+        else if (vm.ModelDeleted)
+        {
+            RefreshDownloadStatus(null);
         }
     }
 
@@ -4994,6 +5020,13 @@ public partial class SpeechToTextViewModel : ObservableObject
 
         var settings = Se.Settings.Tools.AudioToText;
         var args = engine.CommandLineParameter;
+        if (engine is WhisperEnginePurfviewFasterWhisperXxl &&
+            waveFileName.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+        {
+            // A WAV has one audio stream, so "--ff_track 2" makes XXL fail with "Failed to load
+            // audio". The track it asked for was already picked when the WAV was extracted.
+            args = RemoveFfTrackParameter(args);
+        }
         var cppVulkanDevice = string.Empty;
         if (args.Contains("--device", StringComparison.Ordinal) &&
             engine.Name == WhisperEngineCppVulkan.StaticName)
@@ -5578,6 +5611,49 @@ public partial class SpeechToTextViewModel : ObservableObject
         return $"-map 0:{audioTrackNumber}?";
     }
 
+    /// <summary>
+    /// The 1-based audio track from Purfview XXL's "--ff_track N" ("--ff_track=N") in the extra
+    /// parameters, or null when it is not set. XXL counts audio tracks only, from 1.
+    /// </summary>
+    internal static int? GetPurfviewFfTrack(string? parameters)
+    {
+        if (string.IsNullOrWhiteSpace(parameters))
+        {
+            return null;
+        }
+
+        var match = Regex.Match(parameters, @"(^|\s)--ff_track(\s+|=)(\d+)(?=\s|$)", RegexOptions.IgnoreCase);
+        if (!match.Success || !int.TryParse(match.Groups[3].Value, out var track) || track < 1)
+        {
+            return null;
+        }
+
+        return track;
+    }
+
+    /// <summary>
+    /// The ffmpeg "-map" for XXL's 1-based "--ff_track N": the N-th audio stream, whatever its
+    /// stream index in the container.
+    /// </summary>
+    internal static string BuildFfTrackMapParameter(int ffTrack)
+    {
+        return $"-map 0:a:{ffTrack - 1}?";
+    }
+
+    /// <summary>
+    /// Removes "--ff_track N" ("--ff_track=N") from the parameters.
+    /// </summary>
+    internal static string RemoveFfTrackParameter(string parameters)
+    {
+        if (string.IsNullOrEmpty(parameters))
+        {
+            return parameters;
+        }
+
+        var result = Regex.Replace(parameters, @"(^|\s)--ff_track(\s+|=)\S+", " ", RegexOptions.IgnoreCase);
+        return Regex.Replace(result, @"\s{2,}", " ").Trim();
+    }
+
     private Process? GetFfmpegProcess(string videoFileName, int audioTrackNumber, string outAudioFile, string audioFormat = "wav")
     {
         if (!File.Exists(Se.Settings.General.FfmpegPath) && Configuration.IsRunningOnWindows)
@@ -5586,6 +5662,13 @@ public partial class SpeechToTextViewModel : ObservableObject
         }
 
         var audioParameter = BuildAudioMapParameter(videoFileName, audioTrackNumber, _audioTrackVideoFileName);
+        if (GetEffectiveSelectedEngine() is WhisperEnginePurfviewFasterWhisperXxl xxlEngine &&
+            GetPurfviewFfTrack(xxlEngine.CommandLineParameter) is { } ffTrack)
+        {
+            // The user's own "--ff_track N" picks the track for the extracted WAV - XXL itself only
+            // ever sees that single-track WAV, where the argument would fail (#13786 follow-up).
+            audioParameter = BuildFfTrackMapParameter(ffTrack);
+        }
 
         var fFmpegAudioTranscodeSettings = GetFfmpegTranscodeFormatString(audioFormat, _useCenterChannelOnly);
 
@@ -5857,6 +5940,8 @@ public partial class SpeechToTextViewModel : ObservableObject
                    or WhisperEngineCTranslate2
                    or WhisperEngineConstMe
                    or WhisperEnginePurfviewFasterWhisperXxl
+                   or WhisperEngineWhisperX
+                   or Qwen3AsrCppEngine
                    or ICrispAsrEngine;
 
     [RelayCommand]

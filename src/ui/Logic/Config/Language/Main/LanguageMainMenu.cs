@@ -114,6 +114,12 @@ public class LanguageMainMenu
     public string GenerateImportShotChanges { get; set; }
     public string ListShotChanges { get; set; }
     public string UndockVideoControls { get; set; }
+    public string UndockVideoOnly { get; set; }
+    public string UndockWaveformOnly { get; set; }
+    public string UndockVideo { get; set; }
+    public string UndockWaveform { get; set; }
+    public string DockVideo { get; set; }
+    public string DockWaveform { get; set; }
     public string DockVideoControls { get; set; }
 
     public string Synchronization { get; set; }
@@ -137,6 +143,11 @@ public class LanguageMainMenu
     public string Help { get; set; }
     public string About { get; set; }
     public string CheckForUpdates { get; set; }
+    public string MacServices { get; set; }
+    public string MacHideX { get; set; }
+    public string MacHideOthers { get; set; }
+    public string MacShowAll { get; set; }
+    public string MacQuitX { get; set; }
     public string FixRightToLeftViaUnicodeControlCharacters { get; set; }
     public string RemoveUnicodeControlCharacters { get; set; }
     public string ReverseRightToLeftStartEnd { get; set; }
@@ -252,6 +263,12 @@ public class LanguageMainMenu
         TextToSpeech = "_Text to speech...";
         VideoOcr = "OCR burned-i_n subtitle...";
         UndockVideoControls = "_Undock video controls";
+        UndockVideoOnly = "Undock video only";
+        UndockWaveformOnly = "Undock waveform only";
+        UndockVideo = "Undock video";
+        UndockWaveform = "Undock waveform";
+        DockVideo = "Dock video";
+        DockWaveform = "Dock waveform";
         ListShotChanges = "List s_hot changes...";
         GenerateImportShotChanges = "Generate/import s_hot changes...";
         DockVideoControls = "_Dock video controls";
@@ -288,6 +305,11 @@ public class LanguageMainMenu
         Help = "_Help...";
         About = "_About...";
         CheckForUpdates = "_Check for updates...";
+        MacServices = "Services";
+        MacHideX = "Hide {0}";
+        MacHideOthers = "Hide Others";
+        MacShowAll = "Show All";
+        MacQuitX = "Quit {0}";
 
         FixRightToLeftViaUnicodeControlCharacters = "Fix RTL via Unicode control chars (selected lines)";
         RemoveUnicodeControlCharacters = "Remove Unicode control chars (selected lines)";

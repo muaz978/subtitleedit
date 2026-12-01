@@ -53,6 +53,10 @@ public class LanguageSettings
     public string SubtitleGridTextDisplayClip { get; set; }
     public string SubtitleGridTextDisplayWrap { get; set; }
     public string SubtitleGridTextDisplayEllipsis { get; set; }
+    public string SubtitleEditBoxPosition { get; set; }
+    public string SubtitleEditBoxPositionBelow { get; set; }
+    public string SubtitleEditBoxPositionInline { get; set; }
+    public string SubtitleEditBoxPositionAbove { get; set; }
     public string SubtitleGridLiveSpellCheck { get; set; }
     public string SubtitleGridCenterText { get; set; }
     public string SubtitleGridShowFormatting { get; set; }
@@ -97,6 +101,7 @@ public class LanguageSettings
     public string AutoBreakPreferBottomHeavy { get; set; }
     public string AutoBreakPreferBottomPercent { get; set; }
     public string UseDoNotBreakAfterList { get; set; }
+    public string UseTranslationPostProcessDictionary { get; set; }
     public string DoNotBreakAfterListRegionHint { get; set; }
     public string NewEmptyDefaultMs { get; set; }
     public string TimeCodeUpDownStepMs { get; set; }
@@ -133,6 +138,7 @@ public class LanguageSettings
     public string ColorOverlap { get; set; }
     public string ColorGapTooShort { get; set; }
     public string ColorGapInRange { get; set; }
+    public string ShowErrorDetailsOnHover { get; set; }
     public string GapRangeMs { get; set; }
     public string GapRangeFrames { get; set; }
     public string ErrorBackgroundColor { get; set; }
@@ -176,6 +182,9 @@ public class LanguageSettings
     public string WaveformTextFontSize { get; set; }
     public string WaveformTextFontBold { get; set; }
     public string WaveformTextColor { get; set; }
+    public string WaveformOriginalTextColor { get; set; }
+    public string TimelineTrackFontSize { get; set; }
+    public string TimelineTrackBarColor { get; set; }
     public string WaveformColor { get; set; }
     public string WaveformBackgroundColor { get; set; }
     public string WaveformSelectedColor { get; set; }
@@ -317,6 +326,7 @@ public class LanguageSettings
     public string GridGoToSubtitleAndPause { get; set; }
     public string GridGoToSubtitleAndPlay { get; set; }
     public string GridGoToSubtitleAndPauseAndFocusTextBox { get; set; }
+    public string GridFocusTextBox { get; set; }
     public string GridGoToSubtitleAndPlayAndFocusTextBox { get; set; }
     public string SubtitleListActionVideoGoToPositionAndPlayCurrentAndPause { get; set; }
     public string SubtitleListActionVideoGoToPositionMinus1SecAndPause { get; set; }
@@ -341,6 +351,10 @@ public class LanguageSettings
     public string SplitOddLineActionWeightBottom { get; set; }
     public string SplitOddLinesAction { get; set; }
     public string SplitAtVideoAndTextBoxPositionAllowEmptySecond { get; set; }
+    public string SplitBehavior { get; set; }
+    public string SplitBehaviorGapLeft { get; set; }
+    public string SplitBehaviorGapCenter { get; set; }
+    public string SplitBehaviorGapRight { get; set; }
     public string OcrUseWordSplitList { get; set; }
     public string OcrGuessUnknownWords { get; set; }
     public string SpellCheckRememberUseAlwaysList { get; set; }
@@ -456,6 +470,10 @@ public class LanguageSettings
         SubtitleGridTextDisplayClip = "Clip (single line)";
         SubtitleGridTextDisplayWrap = "Wrap to fit window";
         SubtitleGridTextDisplayEllipsis = "Single line with ellipsis";
+        SubtitleEditBoxPosition = "Subtitle text box position";
+        SubtitleEditBoxPositionBelow = "Text box below grid";
+        SubtitleEditBoxPositionInline = "Inline editing in grid";
+        SubtitleEditBoxPositionAbove = "Text box above grid";
         SubtitleGridLiveSpellCheck = "Live spell check in subtitle grid";
         SubtitleGridCenterText = "Center text in subtitle grid";
         SubtitleGridShowFormatting = "Show formatted (HTML/ASSA) text in subtitle grid";
@@ -495,11 +513,12 @@ public class LanguageSettings
         UnbreakSubtitlesShortThan = "Unbreak subtitles shorter than";
         AutoBreakLineEndingEarly = "Auto-break early for end of sentence (.!?)";
         AutoBreakCommaBreakEarly = "Auto-break early for comma";
-        AutoBreakDashEarly = "Auto-break early for dash (dialogs)";
+        AutoBreakDashEarly = "Auto-break early for dash or speaker names (dialogs)";
         AutoBreakUsePixelWidth = "Auto-break by pixel width";
         AutoBreakPreferBottomHeavy = "Auto-break prefer bottom heavy";
         AutoBreakPreferBottomPercent = "Auto-break bottom heavy percentage";
         UseDoNotBreakAfterList = "Use do-not-break-after list";
+        UseTranslationPostProcessDictionary = "Auto-translate: show post-processing dictionary";
         DoNotBreakAfterListRegionHint = "Each list is used for all regions of its language, for example the Portuguese list for both Portugal (pt-PT) and Brazil (pt-BR).";
         NewEmptyDefaultMs = "Default new subtitle duration (ms)";
         TimeCodeUpDownStepMs = "Time up/down increment (ms)";
@@ -536,6 +555,7 @@ public class LanguageSettings
         ColorOverlap = "Color time code overlap";
         ColorGapTooShort = "Color if gap is too short";
         ColorGapInRange = "Color if gap is in range";
+        ShowErrorDetailsOnHover = "Show error details on mouse hover";
         GapRangeMs = "Gap range (ms)";
         GapRangeFrames = "Gap range (frames)";
         ErrorBackgroundColor = "Error background color";
@@ -580,6 +600,9 @@ public class LanguageSettings
         WaveformTextFontSize = "Waveform text font size";
         WaveformTextFontBold = "Waveform text font bold";
         WaveformTextColor = "Waveform text color";
+        WaveformOriginalTextColor = "Waveform original text color";
+        TimelineTrackFontSize = "Timeline track font size";
+        TimelineTrackBarColor = "Timeline track bar color";
         WaveformColor = "Waveform color";
         WaveformBackgroundColor = "Waveform background color";
         WaveformSelectedColor = "Waveform selected color";
@@ -719,6 +742,7 @@ public class LanguageSettings
         GridGoToSubtitleAndPause = "Go to subtitle and pause";
         GridGoToSubtitleAndPlay = "Go to subtitle and play";
         GridGoToSubtitleAndPauseAndFocusTextBox = "Go to subtitle and pause and focus text box";
+        GridFocusTextBox = "Focus text box (keep video position)";
         GridGoToSubtitleAndPlayAndFocusTextBox = "Go to subtitle and play and focus text box";
         SubtitleListActionVideoGoToPositionAndPlayCurrentAndPause = "Go to video position, play current, and pause";
         SubtitleListActionVideoGoToPositionMinus1SecAndPause = "Go to video position - 1 s and pause";
@@ -743,6 +767,10 @@ public class LanguageSettings
         SplitOddLineActionWeightBottom = "Weight bottom";
         SplitOddLinesAction = "Split odd lines action";
         SplitAtVideoAndTextBoxPositionAllowEmptySecond = "Split at video and text box position: cursor at the end keeps all text in the first line (second line empty)";
+        SplitBehavior = "Split behavior (split at video position)";
+        SplitBehaviorGapLeft = "Add gap to the left of split point";
+        SplitBehaviorGapCenter = "Add gap in the center of split point";
+        SplitBehaviorGapRight = "Add gap to the right of split point";
         OcrUseWordSplitList = "OCR: use word split list";
         OcrGuessUnknownWords = "OCR: try to guess unknown words";
         SpellCheckRememberUseAlwaysList = "Spell check: remember \"Use always\" list";

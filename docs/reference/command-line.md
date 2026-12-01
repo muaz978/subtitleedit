@@ -368,7 +368,7 @@ Translated output is named with the target language code — `way.srt --translat
 | `--translate-synopsis:<text\|file>` | Advanced engines: what the content is about (genre, setting, tone), included in every request. Inline text or a path to a text file. |
 | `--translate-glossary:<text\|file>` | Advanced engines: terms to translate exactly as given, one `source term = translation` per line. Inline text (`\n` = line break) or a path to a text file. |
 | `--translate-formality:<value>` | Advanced engines: `default` \| `formal` \| `informal` — adds an instruction to use e.g. German "Sie" or "du". |
-| `--translate-keep-line-breaks[:false]` | Advanced engines: ask the model to keep each line's number of line breaks, the GUI's "Keep line breaks" switch. On by default; `:false` turns the instruction off. |
+| `--translate-keep-line-breaks[:false]` | Advanced engines: ask the model to keep the number of physical lines per cue and repair straightforward mismatches. On by default. |
 | `--translate-request-json:<json\|file>` | Advanced engines: extra request body fields as one JSON object, inline (starting with `{`) or the path to a `.json` file, merged into every request last so they win over seconv's own fields; a `null` value removes a field. `messages` and `response_format` cannot be set. See [Advanced local engines](#advanced-local-engines). |
 
 **llama.cpp (default engine).** With no `--translate-url`, seconv runs a local `llama-server` for you: it looks for the binary in Subtitle Edit's data folder (`llama.cpp` next to `seconv`, then `%AppData%\Subtitle Edit\llama.cpp` / `~/Library/Application Support/Subtitle Edit/llama.cpp` / `~/.config/Subtitle Edit/llama.cpp`) and falls back to `llama-server` on `PATH`. The server is started on a free localhost port with the model's correct chat-template flags and stopped again when seconv exits. Models resolve against the data folder's `models` subfolder.
@@ -395,6 +395,9 @@ seconv movie.srt subrip --translate-to:de --translate-url:http://192.168.1.10:80
 # Ollama
 seconv movie.srt subrip --translate-to:da --translate-engine:ollama --translate-model:gemma2
 
+# Rapid-MLX on Apple Silicon (rapid-mlx serve <model>) listens on the default URL
+seconv movie.srt subrip --translate-to:de --translate-engine:openai-compatible --translate-model:<model>
+
 # Any OpenAI-compatible API (vLLM, Together, ...)
 seconv movie.srt subrip --translate-to:de --translate-engine:openai-compatible --translate-url:https://api.example.com/v1 --translate-api-key:<key> --translate-model:<model>
 
@@ -404,6 +407,11 @@ seconv movie.srt subrip --translate-to:de --translate-engine:deepl --translate-a
 # OCR a Blu-Ray sup and translate the result in one pass
 seconv movie.sup subrip --ocr-engine:tesseract --ocr-language:eng --translate-to:de
 ```
+
+`openai-compatible` asks the model to skip thinking (`chat_template_kwargs.enable_thinking=false`),
+retries without that field if the server rejects it, and stops with an error when a reply has only
+thinking and no translation. See
+[Thinking models](../features/auto-translate.md#thinking-models-openai-compatible-api).
 
 #### Custom prompt
 
@@ -447,7 +455,7 @@ seconv movie.srt subrip --translate-to:da --translate-engine:ollama --translate-
 ```
 
 Precedence for `llamacpp`, highest first: `--translate-prompt`, then a curated model's own trained
-prompt (MiLMMT-46, Hy-MT2 — applied automatically when that model is selected), then
+prompt (MiLMMT-46, Hy-MT3 — applied automatically when that model is selected), then
 `tools.llamaCppPrompt` from a `--settings` file, then the built-in default. `--translate-prompt`
 deliberately overrides the curated template too: an option given on the command line must never be
 a no-op. `ollama` and `lmstudio` have no per-model template, so it is simply
@@ -477,7 +485,7 @@ completion-only MiLMMT models are refused (use them with `llamacpp`).
 | `--translate-synopsis:<text\|file>` | What the content is about (genre, setting, tone), included in every request. Inline text or a path to a text file. |
 | `--translate-glossary:<text\|file>` | Terms to translate exactly as given, one `source term = translation` per line. Inline text (`\n` = line break) or a path to a text file. |
 | `--translate-formality:<value>` | `default` \| `formal` \| `informal` — adds an instruction to use e.g. German "Sie" or "du". |
-| `--translate-keep-line-breaks[:false]` | Ask the model to keep each line's number of line breaks (the GUI's "Keep line breaks" switch). On by default, also when the `--settings` file leaves `keepLineBreaks` out; `:false` turns the instruction off. |
+| `--translate-keep-line-breaks[:false]` | Ask the model to keep the number of physical lines per cue and repair straightforward layout mismatches (the GUI's "Keep line breaks" switch). On by default, also when the `--settings` file leaves `keepLineBreaks` out; `:false` turns both off. |
 | `--translate-request-json:<json\|file>` | Extra request body fields as one JSON object (inline, or a `.json` file), merged into every request last so they win: provider switches the options above do not know, e.g. a reasoning on/off field. A `null` value removes seconv's field. `messages` and `response_format` cannot be set. |
 
 `--translate-request-json` carries the fields a provider needs that no option covers. The object is written into
@@ -809,7 +817,7 @@ Operations run after the structural transforms (offset, fps, renumber, adjust-du
 | `--remove-formatting-rules:<list>` | Remove only some kinds of formatting (CSV; supports `all,-RuleId`) |
 | `--remove-line-breaks` | Remove line breaks |
 | `--remove-text-for-hi` | Remove text for hearing impaired |
-| `--remove-unicode-control-chars` | Remove Unicode control characters |
+| `--remove-unicode-control-chars` | Remove Unicode bidi control characters (LRM, RLM, embeddings, overrides) and turn no-break spaces into spaces, like the UI command |
 | `--reverse-rtl-start-end` | Reverse RTL start/end |
 | `--split-long-lines` | Split long lines |
 
@@ -973,8 +981,14 @@ Run `seconv formats` for the full catalog (380+ entries, including input-only fo
 |---|---|
 | `0` | Conversion succeeded for all matched files |
 | `1` | Any error: bad usage, unknown option, rejected option value, no files matched, parse error, OCR engine missing, invalid `--settings` file, or one or more files failed to convert |
+| `130` | Stopped with Ctrl+C |
 
-There are only these two. Every failure path — including argument parsing — exits 1.
+Every failure path — including argument parsing — exits 1.
+
+The first Ctrl+C stops the run at the next safe point — between files, tracks, OCR images or
+translation batches — and an output that was being written is not replaced, so an existing file
+is left as it was. Files finished before that are kept and listed (with `--json`, the result has
+`"cancelled": true`). A second Ctrl+C ends seconv at once.
 
 ## Legacy syntax
 

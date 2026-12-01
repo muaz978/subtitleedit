@@ -3340,7 +3340,7 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
 
         await _windowService.ShowDialogAsync<LlamaCppAdvancedSettingsWindow, LlamaCppAdvancedSettingsViewModel>(
             Window,
-            vm => vm.Initialize());
+            vm => vm.Initialize(null, SelectedSourceLanguage?.Code, SelectedTargetLanguage?.Code));
     }
 
     /// <summary>
@@ -3752,6 +3752,7 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
             SaveInSourceFolder = Se.Settings.Tools.BatchConvert.SaveInSourceFolder,
             OutputFolder = Se.Settings.Tools.BatchConvert.OutputFolder,
             Overwrite = Se.Settings.Tools.BatchConvert.Overwrite,
+            ForcedCues = Se.Settings.Tools.BatchConvert.ForcedCues,
             KeepSourceTimestamp = Se.Settings.Tools.BatchConvert.KeepSourceTimestamp,
             TargetFormatName = SelectedTargetFormat ?? string.Empty,
             TargetEncoding = Se.Settings.Tools.BatchConvert.TargetEncoding,

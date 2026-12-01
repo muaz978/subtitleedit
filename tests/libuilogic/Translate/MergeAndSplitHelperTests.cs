@@ -82,6 +82,317 @@ public class MergeAndSplitHelperTests
         Assert.True(string.IsNullOrEmpty(rows[1].TranslatedText));
     }
 
+    private sealed class RecordingTranslator : IAutoTranslator
+    {
+        public string Reply { get; set; } = string.Empty;
+        public List<string> Requests { get; } = new();
+
+        public string Name => "RecordingTranslator";
+        public string Url => "https://example.com";
+        public string Error { get; set; } = string.Empty;
+        public int MaxCharacters => 1500;
+
+        public void Initialize()
+        {
+        }
+
+        public List<TranslationPair> GetSupportedSourceLanguages() => new() { new TranslationPair("English", "en") };
+
+        public List<TranslationPair> GetSupportedTargetLanguages() => new() { new TranslationPair("Bosnian", "bs") };
+
+        public Task<string> Translate(string text, string sourceLanguageCode, string targetLanguageCode, CancellationToken cancellationToken)
+        {
+            Requests.Add(text);
+            return Task.FromResult(Reply);
+        }
+    }
+
+    private sealed class RecordingGoogleTranslator : GoogleTranslateV1, IAutoTranslator
+    {
+        public int RequestBudget { get; init; } = 1500;
+        int IAutoTranslator.MaxCharacters => RequestBudget;
+        public List<string> Requests { get; } = new();
+
+        Task<string> IAutoTranslator.Translate(string text, string sourceLanguageCode, string targetLanguageCode, CancellationToken cancellationToken)
+        {
+            Requests.Add(text);
+            return Task.FromResult(text.Replace("The station", "Stationen").Replace("The train", "Toget").Replace("The door", "Døren"));
+        }
+    }
+
+    [Fact]
+    public async Task GoogleV1_KeepsPausesAndSpeakerChangesInARequestThatFits()
+    {
+        var rows = MakeRows("[SPEAKER_00] : The station.", "[SPEAKER_01] : The train.", "[SPEAKER_01] : The door.");
+        rows[2].Show = rows[1].Hide + TimeSpan.FromSeconds(31);
+        rows[2].Hide = rows[2].Show + TimeSpan.FromSeconds(1);
+        var originalTimings = rows.Select(row => (row.Show, row.Hide)).ToArray();
+        using var translator = new RecordingGoogleTranslator();
+
+        var count = await MergeAndSplitHelper.MergeAndTranslateIfPossible(
+            rows, new TranslationPair("English", "en"), new TranslationPair("Danish", "da"),
+            0, translator, forceSingleLineMode: false, CancellationToken.None);
+
+        Assert.Equal(3, count);
+        Assert.Equal(string.Join(Environment.NewLine, "The station.", "The train.", "The door."), Assert.Single(translator.Requests));
+        Assert.Equal(new[] { "[SPEAKER_00] : Stationen.", "[SPEAKER_01] : Toget.", "[SPEAKER_01] : Døren." },
+            rows.Select(row => row.TranslatedText));
+        Assert.Equal(originalTimings, rows.Select(row => (row.Show, row.Hide)));
+    }
+
+    [Theory]
+    [InlineData("pause", 2)]
+    [InlineData("speaker", 2)]
+    [InlineData("speaker not close enough", 3)]
+    [InlineData("early speaker", 3)]
+    [InlineData("overlap", 3)]
+    [InlineData("already at a boundary", 3)]
+    public async Task GoogleV1_PrefersNaturalCutPointsOnlyNearTheSizeLimit(string boundary, int expected)
+    {
+        // A natural cut is taken only when the request keeps at least 90% of its text: "Go."
+        // leaves the boundary that close to the end, "The door." does not.
+        var first = new string('a', 39) + ".";
+        var second = new string('b', 39) + ".";
+        var third = boundary == "speaker not close enough" ? "The door." : "Go.";
+        var fourth = new string('c', 39) + ".";
+        var speakerChange = boundary is "speaker" or "speaker not close enough";
+        var rows = MakeRows(
+            "[SPEAKER_00] : " + first,
+            (boundary == "early speaker" ? "[SPEAKER_01] : " : "[SPEAKER_00] : ") + second,
+            (speakerChange || boundary is "early speaker" or "already at a boundary" ? "[SPEAKER_01] : " : "[SPEAKER_00] : ") + third,
+            (boundary == "already at a boundary" ? "[SPEAKER_02] : " :
+                speakerChange || boundary == "early speaker" ? "[SPEAKER_01] : " : "[SPEAKER_00] : ") + fourth);
+        if (boundary is "pause" or "overlap")
+        {
+            rows[2].Show = rows[1].Hide + TimeSpan.FromSeconds(31);
+            rows[2].Hide = rows[2].Show + TimeSpan.FromSeconds(1);
+            rows[3].Show = rows[2].Hide;
+            rows[3].Hide = rows[3].Show + TimeSpan.FromSeconds(1);
+        }
+
+        if (boundary == "overlap")
+        {
+            rows[0].Hide = rows[2].Show - TimeSpan.FromSeconds(1);
+        }
+
+        using var translator = new RecordingGoogleTranslator { RequestBudget = 105 };
+        var source = new TranslationPair("English", "en");
+        var target = new TranslationPair("Danish", "da");
+        var originalTimings = rows.Select(row => (row.Show, row.Hide)).ToArray();
+
+        var count = await MergeAndSplitHelper.MergeAndTranslateIfPossible(
+            rows, source, target, 0, translator, forceSingleLineMode: false, CancellationToken.None);
+
+        Assert.Equal(expected, count);
+        Assert.Equal(string.Join(Environment.NewLine, new[] { first, second, third }.Take(expected)), Assert.Single(translator.Requests));
+        Assert.All(rows.Skip(count), row => Assert.Empty(row.TranslatedText));
+        Assert.Equal(rows.Count - count, await MergeAndSplitHelper.MergeAndTranslateIfPossible(
+            rows, source, target, count, translator, forceSingleLineMode: false, CancellationToken.None));
+        Assert.All(rows, row => Assert.StartsWith(row.Text[..row.Text.IndexOf(':')], row.TranslatedText));
+        Assert.Equal(originalTimings, rows.Select(row => (row.Show, row.Hide)));
+    }
+
+    private class BudgetEchoTranslator : IAutoTranslator
+    {
+        public int RequestBudget { get; init; } = 1500;
+        public List<string> Requests { get; } = new();
+        public string Name => "BudgetEcho";
+        public string Url => "https://example.com";
+        public string Error { get; set; } = string.Empty;
+        public int MaxCharacters => RequestBudget;
+        public void Initialize() { }
+        public List<TranslationPair> GetSupportedSourceLanguages() => new();
+        public List<TranslationPair> GetSupportedTargetLanguages() => new();
+
+        public Task<string> Translate(string text, string sourceLanguageCode, string targetLanguageCode, CancellationToken cancellationToken)
+        {
+            Requests.Add(text);
+            return Task.FromResult(text);
+        }
+    }
+
+    private sealed class BudgetEchoLineBreakTranslator : BudgetEchoTranslator, ILineBreakPreservingTranslator
+    {
+    }
+
+    // The natural cut is not a Google V1 special case: every engine that merges rows gets it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnyMergingEngine_CutsAtASpeakerChangeNearTheSizeLimit(bool lineBreakPreserving)
+    {
+        var first = new string('a', 39) + ".";
+        var second = new string('b', 39) + ".";
+        var rows = MakeRows("[SPEAKER_00] : " + first, "[SPEAKER_00] : " + second,
+            "[SPEAKER_01] : Go.", "[SPEAKER_01] : " + new string('c', 39) + ".");
+        BudgetEchoTranslator translator = lineBreakPreserving
+            ? new BudgetEchoLineBreakTranslator { RequestBudget = 105 }
+            : new BudgetEchoTranslator { RequestBudget = 105 };
+
+        var count = await MergeAndSplitHelper.MergeAndTranslateIfPossible(
+            rows, new TranslationPair("English", "en"), new TranslationPair("Danish", "da"),
+            0, translator, forceSingleLineMode: false, CancellationToken.None);
+
+        Assert.Equal(2, count);
+        Assert.Equal(string.Join(Environment.NewLine, first, second), Assert.Single(translator.Requests));
+    }
+
+    [Fact]
+    public void SplitContinuousSentence_KeepsTheClauseAfterTheSemicolonInTheNextCue()
+    {
+        var rows = MakeRows("Follow our passions;", "you have your robotics, and I want to go to space.");
+        var merged = MergeAndSplitHelper.MergeMultipleLines(rows.ToArray(), 0, 1500, false, false, "en");
+        var result = MergeAndSplitHelper.SplitMultipleLines(merged,
+            "Suivons nos passions ; vous avez votre robotique, et je veux aller dans l'espace.", "fr");
+
+        Assert.Equal(2, result.Count);
+        Assert.Equal("Suivons nos passions ;", result[0]);
+        Assert.StartsWith("vous avez votre robotique", result[1]);
+    }
+
+    [Fact]
+    public void SplitContinuousSentence_ThreeCues_KeepsTheClauseAfterTheSemicolonInTheNextCue()
+    {
+        var rows = MakeRows("We talk about it being a process or a journey;", "about land being central,",
+            "and about our relationship to the water.");
+        var merged = MergeAndSplitHelper.MergeMultipleLines(rows.ToArray(), 0, 1500, false, false, "en");
+        Assert.Equal(3, merged.ParagraphCount);
+
+        var result = MergeAndSplitHelper.SplitMultipleLines(merged,
+            "Nous parlons d'un processus ou d'un voyage ; du fait que la terre est centrale, et de notre relation à l'eau.", "fr");
+
+        Assert.Equal(3, result.Count);
+        Assert.Equal("Nous parlons d'un processus ou d'un voyage ;", result[0]);
+        Assert.StartsWith("du fait que la terre", result[1]);
+        Assert.StartsWith("et de notre relation", result[2]);
+    }
+
+    [Fact]
+    public void SplitContinuousSentence_FourCuesTwoSemicolons_CutsAtBoth()
+    {
+        var rows = MakeRows("He taught me to fish;", "he taught me about the ocean;", "and my grandmother how",
+            "to cut the fish we caught.");
+        var merged = MergeAndSplitHelper.MergeMultipleLines(rows.ToArray(), 0, 1500, false, false, "en");
+        Assert.Equal(4, merged.ParagraphCount);
+
+        var result = MergeAndSplitHelper.SplitMultipleLines(merged,
+            "Il m'a appris à pêcher ; il m'a appris l'océan ; et ma grand-mère comment découper le poisson que nous attrapions.", "fr");
+
+        Assert.Equal(4, result.Count);
+        Assert.Equal("Il m'a appris à pêcher ;", result[0]);
+        Assert.Equal("il m'a appris l'océan ;", result[1]);
+        Assert.StartsWith("et ma grand-mère", result[2]);
+        Assert.EndsWith("attrapions.", result[3]);
+    }
+
+    [Fact]
+    public void SplitContinuousSentence_ThreeCues_SemicolonCountMismatchUsesTheUsualSplit()
+    {
+        var rows = MakeRows("We talk about it being a process or a journey;", "about land being central,",
+            "and about our relationship to the water.");
+        var merged = MergeAndSplitHelper.MergeMultipleLines(rows.ToArray(), 0, 1500, false, false, "en");
+
+        var result = MergeAndSplitHelper.SplitMultipleLines(merged,
+            "Nous parlons d'un processus ou d'un voyage, du fait que la terre est centrale, et de notre relation à l'eau.", "fr");
+
+        Assert.Equal(3, result.Count);
+        Assert.All(result, part => Assert.False(string.IsNullOrWhiteSpace(part)));
+    }
+
+    [Fact]
+    public void SplitTranslationInTwo_KeepsTheClauseAfterTheSemicolonInTheNextCue()
+    {
+        var rows = MakeRows("Follow our passions;", "you have your robotics, and I want to go to space.");
+
+        var result = MergeAndSplitHelper.SplitTranslationInTwo(
+            "Suivons nos passions ; vous avez votre robotique, et je veux aller dans l'espace.", rows[0], rows[1], "fr");
+
+        Assert.NotNull(result);
+        Assert.Equal("Suivons nos passions ;", result[0]);
+        Assert.StartsWith("vous avez votre robotique", result[1]);
+    }
+
+    [Fact]
+    public void SplitContinuousSentence_IgnoresASemicolonTheEngineMovedToTheStart()
+    {
+        var rows = MakeRows("Follow our passions;", "you have your robotics, and I want to go to space.");
+        var merged = MergeAndSplitHelper.MergeMultipleLines(rows.ToArray(), 0, 1500, false, false, "en");
+        var result = MergeAndSplitHelper.SplitMultipleLines(merged,
+            "Oui; suivons nos passions, vous avez votre robotique, et je veux aller dans l'espace.", "fr");
+
+        Assert.Equal(2, result.Count);
+        Assert.NotEqual("Oui;", result[0]);
+    }
+
+    [Fact]
+    public async Task GoogleV1_EmptyRowDoesNotCutTheRequestAfterTheFirstCue()
+    {
+        // The speaker change after "Hi." is the only natural boundary and is far too early to
+        // cut at; a blank row later in the request must not move the cut back to it.
+        var second = new string('b', 80) + ".";
+        var rows = MakeRows("[SPEAKER_00] : Hi.", "[SPEAKER_01] : " + second, "",
+            "[SPEAKER_01] : " + new string('c', 9) + ".", "[SPEAKER_01] : " + new string('d', 39) + ".");
+        using var translator = new RecordingGoogleTranslator { RequestBudget = 110 };
+
+        var count = await MergeAndSplitHelper.MergeAndTranslateIfPossible(
+            rows, new TranslationPair("English", "en"), new TranslationPair("Danish", "da"),
+            0, translator, forceSingleLineMode: false, CancellationToken.None);
+
+        Assert.True(count >= 3, $"count was {count}");
+        Assert.Contains(second, Assert.Single(translator.Requests));
+    }
+
+    [Fact]
+    public async Task GoogleV1_SameSpeakerWrittenDifferentlyIsNotACutPoint()
+    {
+        var first = new string('a', 39) + ".";
+        var second = new string('b', 39) + ".";
+        var third = "The door.";
+        var fourth = new string('c', 39) + ".";
+        var rows = MakeRows("[SPEAKER_00] : " + first, "[SPEAKER_00] : " + second, "Speaker 0: " + third, "Speaker 0: " + fourth);
+        using var translator = new RecordingGoogleTranslator { RequestBudget = 105 };
+
+        var count = await MergeAndSplitHelper.MergeAndTranslateIfPossible(
+            rows, new TranslationPair("English", "en"), new TranslationPair("Danish", "da"),
+            0, translator, forceSingleLineMode: false, CancellationToken.None);
+
+        Assert.Equal(3, count);
+        Assert.Equal(string.Join(Environment.NewLine, first, second, third), Assert.Single(translator.Requests));
+    }
+
+    [Fact]
+    public async Task SpeakerLabels_AreNotSentAndEveryRowGetsItsOwnBack()
+    {
+        // #17224: WhisperX-style labels went to the engine inside a merged sentence, the engine
+        // moved them, and the split left "[SPEAKER_00] :" in the middle of a row.
+        var rows = MakeRows(
+            "[SPEAKER_00] : Ever since then, vaccines get approved" + Environment.NewLine + "once they produce antibodies, and to this",
+            "[SPEAKER_00] : day, the efficacy tests are done on the" + Environment.NewLine + "general population after the vaccines are",
+            "[SPEAKER_00] : distributed to the public.");
+        var translator = new RecordingTranslator
+        {
+            Reply = "Od tada se vakcine odobravaju nakon što proizvedu antitijela, i do danas se testovi efikasnosti rade na opštoj populaciji nakon što se vakcine distribuiraju javnosti.",
+        };
+
+        var count = await MergeAndSplitHelper.MergeAndTranslateIfPossible(
+            rows,
+            new TranslationPair("English", "en"),
+            new TranslationPair("Bosnian", "bs"),
+            0,
+            translator,
+            forceSingleLineMode: false,
+            CancellationToken.None);
+
+        Assert.Equal(3, count);
+        Assert.Single(translator.Requests);
+        Assert.DoesNotContain("SPEAKER", translator.Requests[0]);
+        foreach (var row in rows)
+        {
+            Assert.StartsWith("[SPEAKER_00] : ", row.TranslatedText);
+            Assert.Equal(row.TranslatedText.IndexOf("SPEAKER", StringComparison.Ordinal), row.TranslatedText.LastIndexOf("SPEAKER", StringComparison.Ordinal));
+        }
+    }
+
     private static ObservableCollection<TranslateRow> MakeRows(params string[] texts)
     {
         var rows = new ObservableCollection<TranslateRow>();
@@ -1086,6 +1397,37 @@ public class MergeAndSplitHelperTests
         Assert.Equal("\"Perhaps a single glance would have quelled her fire.\"", rows[0].TranslatedText.Replace(nl, " "));
         Assert.Equal("Yo-yo's sleeping.", rows[1].TranslatedText);
         Assert.Equal("I think that's where Bianchi was born.", rows[2].TranslatedText);
+    }
+
+    // Translation models often merge a two-speaker cue into one line with both tags kept. The
+    // re-break by length put the second tag mid-line; it now lands before the tag, as before a dash.
+    [Fact]
+    public void RebalanceLines_BreaksAMergedTwoSpeakerLineBeforeTheSecondTag()
+    {
+        var merged = "Inspector: I can hear it quite clearly, the wall is thin. Erik: Don't open that door.";
+
+        var rebalanced = MergeAndSplitHelper.RebalanceLines(merged, new TranslationPair("English", "en"));
+
+        Assert.Equal("Inspector: I can hear it quite clearly, the wall is thin." + Environment.NewLine + "Erik: Don't open that door.", rebalanced);
+    }
+
+    [Fact]
+    public async Task MergeAndTranslateIfPossible_MergedTwoSpeakerCueIsSplitAtTheSecondTag()
+    {
+        var rows = MakeRows("探长：我听得很清楚，墙很薄。" + Environment.NewLine + "埃里克：别开那扇门。");
+        var translator = new FixedResultTranslator { Result = "Inspector: I can hear it quite clearly, the wall is thin. Erik: Don't open that door." };
+
+        var count = await MergeAndSplitHelper.MergeAndTranslateIfPossible(
+            rows,
+            new TranslationPair("Chinese", "zh"),
+            new TranslationPair("English", "en"),
+            0,
+            translator,
+            forceSingleLineMode: false,
+            CancellationToken.None);
+
+        Assert.Equal(1, count);
+        Assert.Equal("Inspector: I can hear it quite clearly, the wall is thin." + Environment.NewLine + "Erik: Don't open that door.", rows[0].TranslatedText);
     }
 }
 

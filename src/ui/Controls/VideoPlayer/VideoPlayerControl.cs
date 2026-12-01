@@ -489,6 +489,10 @@ namespace Nikse.SubtitleEdit.Controls.VideoPlayer
 
         public VideoPlayerControl(IVideoPlayer videoPlayerInstance)
         {
+            // A named region, so a screen reader user can jump to the player and hears where
+            // its buttons and sliders belong (#12087).
+            this.WithAccessibleGroup(Se.Language.General.VideoPlayer);
+
             // A right to left UI language sets the whole window to RightToLeft, which
             // mirrors every visual, including this video surface (the picture and any
             // overlay would render flipped). Pin the player to left to right so the
@@ -895,6 +899,11 @@ namespace Nikse.SubtitleEdit.Controls.VideoPlayer
         public bool WheelToSeek { get; set; } = true;
         public bool IsSmpteTimingEnabled { get; set; }
 
+        /// <summary>
+        /// Shows "FC" after the time code while only the front center audio channel plays (#17233).
+        /// </summary>
+        public bool IsFrontCenterAudioOnly { get; set; }
+
         private bool _surfaceLeftButtonDown;
 
         private void OnMainGridPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -1104,6 +1113,10 @@ namespace Nikse.SubtitleEdit.Controls.VideoPlayer
             Duration = 0;
             StartDurationProbe(videoFileName);
 
+            // The mpv core only comes up with the OpenGL control's first frame - ask for one in
+            // case the request made when it was attached never ran.
+            (PlayerContent as LibMpvDynamicOpenGlControl)?.RequestInitialization();
+
             await _videoPlayerInstance.LoadFile(videoFileName, UiToPlayerSeconds(startPositionSeconds));
 
             // The control may have been torn down while LoadFile was awaiting (fullscreen
@@ -1113,6 +1126,8 @@ namespace Nikse.SubtitleEdit.Controls.VideoPlayer
             {
                 return;
             }
+
+            RecoverOpenGlInitialization();
 
             _videoPlayerInstance.Volume = Volume;
             _positionTimer?.Stop();
@@ -1134,6 +1149,28 @@ namespace Nikse.SubtitleEdit.Controls.VideoPlayer
 
             _textBlockVideoFileName.Text = System.IO.Path.GetFileName(videoFileName);
             UpdateVideoFileNameMaxWidth();
+        }
+
+        /// <summary>
+        /// LoadFile waited for the mpv core and gave up: the load is parked until the OpenGL
+        /// control's first frame initializes the core. If Avalonia's one-time OpenGL
+        /// initialization failed (or the request for that first frame was lost), that frame never
+        /// comes - Avalonia ignores every later frame request - and the video stays unplayable for
+        /// the rest of the session. Detaching and re-attaching the control resets Avalonia's
+        /// initialization, so the next frame retries it and the parked load is replayed.
+        /// </summary>
+        private void RecoverOpenGlInitialization()
+        {
+            if (PlayerContent is not LibMpvDynamicOpenGlControl glControl ||
+                glControl.Player is not { IsCoreInitialized: false } ||
+                TopLevel.GetTopLevel(glControl) == null)
+            {
+                return;
+            }
+
+            Se.LogError("VideoPlayerControl: mpv OpenGL control never initialized - re-attaching it to retry");
+            PlayerContent = null;
+            PlayerContent = glControl;
         }
 
         /// <summary>
@@ -1650,6 +1687,11 @@ namespace Nikse.SubtitleEdit.Controls.VideoPlayer
                 }
 
                 var postFix = IsSmpteTimingEnabled ? " (SMPTE)" : string.Empty;
+                if (IsFrontCenterAudioOnly)
+                {
+                    postFix += " FC";
+                }
+
                 double pos;
                 if (_isUserMovingPositionSlider)
                 {

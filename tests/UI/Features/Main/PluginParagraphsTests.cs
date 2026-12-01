@@ -59,6 +59,58 @@ public class PluginParagraphsTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void BuildPluginRequest_NoOriginal_OmitsOriginalSubtitle()
+    {
+        var (window, vm) = CreateMainViewModel();
+        try
+        {
+            AddLine(vm, "Hello", 1_000, 3_000, string.Empty);
+
+            var request = InvokeBuildPluginRequest(vm);
+
+            Assert.Null(request.OriginalSubtitle);
+        }
+        finally
+        {
+            CloseWindow(window, vm);
+        }
+    }
+
+    [AvaloniaFact]
+    public void BuildPluginRequest_WithOriginal_SendsOriginalSubtitle()
+    {
+        var (window, vm) = CreateMainViewModel();
+        try
+        {
+            vm.SelectedSubtitleFormat = vm.SubtitleFormats.First(f => f is SubRip);
+            AddLine(vm, "Hej verden", 1_000, 3_000, string.Empty);
+            AddLine(vm, "Farvel", 4_000, 6_000, string.Empty);
+            vm.Subtitles[0].OriginalText = "Hello world";
+            vm.Subtitles[1].OriginalText = "Goodbye";
+            vm.ShowColumnOriginalText = true;
+
+            var request = InvokeBuildPluginRequest(vm);
+
+            Assert.NotNull(request.OriginalSubtitle);
+            Assert.Equal(new[] { "Hej verden", "Farvel" }, request.Subtitle.Paragraphs!.Select(p => p.Text));
+            Assert.Equal(new[] { "Hello world", "Goodbye" }, request.OriginalSubtitle!.Paragraphs!.Select(p => p.Text));
+            Assert.Contains("Goodbye", request.OriginalSubtitle.SubRip);
+            Assert.Equal(new SubRip().Name, request.OriginalSubtitle.Format);
+        }
+        finally
+        {
+            CloseWindow(window, vm);
+        }
+    }
+
+    private static PluginRequest InvokeBuildPluginRequest(MainViewModel vm)
+    {
+        return (PluginRequest)typeof(MainViewModel)
+            .GetMethod("BuildPluginRequest", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(vm, new object[] { CreatePlugin(), new List<int>() })!;
+    }
+
+    [AvaloniaFact]
     public async Task ApplyPluginSubtitle_Paragraphs_KeepRowsAndReplaceHeader()
     {
         var (window, vm) = CreateMainViewModel();
@@ -92,6 +144,84 @@ public class PluginParagraphsTests : IDisposable
             Assert.Equal(new[] { string.Empty, "Hallo" }, vm.Subtitles.Select(p => p.Text));
             Assert.Equal(new[] { "22", "22" }, vm.Subtitles.Select(p => p.MarginV));
             Assert.Equal(newHeader, vm.GetUpdateSubtitle().Header);
+        }
+        finally
+        {
+            CloseWindow(window, vm);
+        }
+    }
+
+    [Fact]
+    public void PluginParagraph_BookmarkColor_RoundTrips()
+    {
+        var paragraph = new Paragraph("Hello", 1_000, 3_000) { Bookmark = "Check", BookmarkColor = 2 };
+
+        var pluginParagraph = PluginRequestHelper.ToPluginParagraph(paragraph);
+        var back = PluginRequestHelper.FromPluginParagraph(pluginParagraph);
+
+        Assert.Equal(2, pluginParagraph.BookmarkColor);
+        Assert.Equal("Check", back.Bookmark);
+        Assert.Equal(2, back.BookmarkColor);
+    }
+
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(7, 2)]
+    public void FromPluginParagraph_BookmarkColorOutOfRange_IsClamped(int color, int expected)
+    {
+        var back = PluginRequestHelper.FromPluginParagraph(new PluginParagraph { Text = "x", Bookmark = "Check", BookmarkColor = color });
+
+        Assert.Equal(expected, back.BookmarkColor);
+    }
+
+    [Fact]
+    public void FromPluginParagraph_BookmarkColorWithoutBookmark_IsIgnored()
+    {
+        var back = PluginRequestHelper.FromPluginParagraph(new PluginParagraph { Text = "x", BookmarkColor = 2 });
+
+        Assert.Null(back.Bookmark);
+        Assert.Equal(0, back.BookmarkColor);
+    }
+
+    [Fact]
+    public void PluginParagraph_BookmarkColor_ReadFromJsonAndDefaultsToZero()
+    {
+        var json = "[{\"text\":\"a\",\"bookmark\":\"Missing line here\",\"bookmarkColor\":2},{\"text\":\"b\",\"bookmark\":\"Mine\"}]";
+
+        var paragraphs = System.Text.Json.JsonSerializer.Deserialize<List<PluginParagraph>>(json, PluginJsonContext.Default.Options)!;
+
+        Assert.Equal(new[] { 2, 0 }, paragraphs.Select(p => p.BookmarkColor));
+    }
+
+    [AvaloniaFact]
+    public async Task ApplyPluginSubtitle_ParagraphsKeepAndSetBookmarkColors()
+    {
+        var (window, vm) = CreateMainViewModel();
+        try
+        {
+            vm.SelectedSubtitleFormat = vm.SubtitleFormats.First(f => f is SubRip);
+            AddLine(vm, "One", 1_000, 2_000, string.Empty);
+            AddLine(vm, "Two", 3_000, 4_000, string.Empty);
+            vm.Subtitles[0].Bookmark = "User bookmark";
+            vm.Subtitles[0].BookmarkColor = 1;
+
+            // A plugin echoes the user's bookmark back and only changes the second line's colour.
+            var pluginParagraphs = vm.GetUpdateSubtitle().Paragraphs.Select(PluginRequestHelper.ToPluginParagraph).ToList();
+            pluginParagraphs[1].Bookmark = "Missing line here";
+            pluginParagraphs[1].BookmarkColor = 2;
+            var response = new PluginResponse
+            {
+                Status = PluginConstants.StatusOk,
+                Subtitle = new PluginSubtitle { Paragraphs = pluginParagraphs },
+            };
+
+            var applied = await (Task<bool>)typeof(MainViewModel)
+                .GetMethod("ApplyPluginSubtitle", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(vm, new object[] { CreatePlugin(), response })!;
+
+            Assert.True(applied);
+            Assert.Equal(new[] { "User bookmark", "Missing line here" }, vm.Subtitles.Select(p => p.Bookmark));
+            Assert.Equal(new[] { 1, 2 }, vm.Subtitles.Select(p => p.BookmarkColor));
         }
         finally
         {

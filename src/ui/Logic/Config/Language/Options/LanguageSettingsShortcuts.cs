@@ -145,6 +145,7 @@ public class LanguageSettingsShortcuts
     public string TextBoxCut2 { get; set; }
     public string TextBoxPaste { get; set; }
     public string TextBoxPaste2 { get; set; }
+    public string TextBoxPasteAndAutoBreak { get; set; }
     public string TextBoxCopy { get; set; }
     public string TextBoxCopy2 { get; set; }
     public string TextBoxSelectAll { get; set; }
@@ -195,6 +196,8 @@ public class LanguageSettingsShortcuts
     public string BurnIn { get;  set; }
     public string GenerateTransparent { get;  set; }
     public string UndockVideoControls { get; set; }
+    public string UndockVideoOnly { get; set; }
+    public string UndockWaveformOnly { get; set; }
     public string RedockVideoControls { get; set; }
     public string GenerateBlankVideo { get; set; }
     public string ReencodeVideo { get; set; }
@@ -508,6 +511,7 @@ public class LanguageSettingsShortcuts
         TextBoxCut2 = "Text box: Cut (alternative)";
         TextBoxPaste = "Text box: Paste";
         TextBoxPaste2 = "Text box: Paste (alternative)";
+        TextBoxPasteAndAutoBreak = "Text box: Paste and auto-break";
         TextBoxCopy = "Text box: Copy";
         TextBoxCopy2 = "Text box: Copy (alternative)";
         TextBoxSelectAll = "Text box: Select all";
@@ -558,6 +562,8 @@ public class LanguageSettingsShortcuts
         BurnIn = "Generate video with burned-in subtitles";
         GenerateTransparent = "Generate transparent video with subtitles";
         UndockVideoControls = "Un-dock video controls";
+        UndockVideoOnly = "Un-dock video only";
+        UndockWaveformOnly = "Un-dock waveform only";
         RedockVideoControls = "Re-dock video controls";
         GenerateBlankVideo = "Generate blank video";
         ReencodeVideo = "Re-encode video";

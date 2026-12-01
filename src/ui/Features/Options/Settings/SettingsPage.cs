@@ -13,6 +13,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using Nikse.SubtitleEdit.Controls;
+using Nikse.SubtitleEdit.Controls.AudioVisualizerControl;
 using Nikse.SubtitleEdit.Core.Common;
 using Nikse.SubtitleEdit.Features.Help.CheckForUpdates;
 using Nikse.SubtitleEdit.Features.Shared.PickLanguage;
@@ -44,16 +45,19 @@ public class SettingsPage : UserControl
     // The app theme the chrome brushes and the sections were built for. Attaching the page to
     // its window also raises ActualThemeVariantChanged (the default variant resolves to the
     // window's), which must not rebuild everything a second time on every open.
+    private string? _appliedFilter;
     private ThemeVariant? _builtThemeVariant = Application.Current?.ActualThemeVariant;
 
     public SettingsPage(SettingsViewModel vm)
     {
         _vm = vm;
         _vm.Sections = CreateSections();
-        _vm.SelectedSection ??= _vm.Sections.FirstOrDefault();
+        _vm.SelectedSection ??= _vm.Sections.FirstOrDefault(section => section.Id == vm.InitialSectionId)
+            ?? _vm.Sections.FirstOrDefault();
 
         _searchBox = new TextBox
         {
+            Text = vm.InitialSearchText,
             PlaceholderText = Se.Language.Options.Settings.SearchSettingsDotDotDot,
             Margin = new Thickness(10, 12, 10, 8),
             HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -158,10 +162,20 @@ public class SettingsPage : UserControl
         Content = grid;
         ApplyChromeBrushes();
 
-        UpdateVisibleSections(string.Empty);
+        UpdateVisibleSections(vm.InitialSearchText);
+        _searchBox.CaretIndex = vm.InitialSearchText.Length; // keep typing after the text from the command palette
 
         // Search updates immediately, without the category navigation fade.
-        _searchBox.TextChanged += (_, e) => UpdateVisibleSections(_searchBox.Text ?? string.Empty);
+        // Setting Text above raises TextChanged later - skip it when the filter is unchanged, so
+        // opening the window does not rebuild the sections it just built.
+        _searchBox.TextChanged += (_, e) =>
+        {
+            var filter = _searchBox.Text ?? string.Empty;
+            if (filter != _appliedFilter)
+            {
+                UpdateVisibleSections(filter);
+            }
+        };
         ActualThemeVariantChanged += (_, _) => Dispatcher.UIThread.Post(() =>
         {
             var themeVariant = Application.Current?.ActualThemeVariant;
@@ -276,6 +290,7 @@ public class SettingsPage : UserControl
     /// </summary>
     private void UpdateVisibleSections(string filter)
     {
+        _appliedFilter = filter;
         _contentPanel.Children.Clear();
         var showAllSections = !string.IsNullOrWhiteSpace(filter);
 
@@ -310,7 +325,14 @@ public class SettingsPage : UserControl
 
         foreach (var (section, button) in _menuButtons)
         {
-            button.Classes.Set(SettingsChrome.SelectedClass, section == highlighted);
+            var isSelected = section == highlighted;
+            button.Classes.Set(SettingsChrome.SelectedClass, isSelected);
+
+            // The highlight is visual only - tell screen readers which category is shown (#12087).
+            // NVDA reads the help text as the description, Narrator reads the item status.
+            var status = isSelected ? Se.Language.General.Selected : null;
+            AutomationProperties.SetItemStatus(button, status);
+            AutomationProperties.SetHelpText(button, status);
         }
     }
 
@@ -419,7 +441,7 @@ public class SettingsPage : UserControl
     {
         var sections = new List<SettingsSection>();
 
-        sections.Add(new SettingsSection(Se.Language.General.Rules, IconNames.PoliceBadge, "#e0705a",
+        sections.Add(new SettingsSection(nameof(Se.Language.General.Rules), Se.Language.General.Rules, IconNames.PoliceBadge, "#e0705a",
         [
             new SettingsItem(Se.Language.General.Profiles, () => new StackPanel
             {
@@ -482,7 +504,7 @@ public class SettingsPage : UserControl
             new SettingsItem(Se.Language.Options.Settings.CpsLineLengthIgnoreTagsRegex, () => UiUtil.MakeEditableComboBox(250, IgnoreTagsRegexPresets, _vm, nameof(_vm.CpsLineLengthIgnoreTagsRegex))),
         ]));
 
-        sections.Add(new SettingsSection(Se.Language.General.General, IconNames.Cogs, "#8494a4",
+        sections.Add(new SettingsSection(nameof(Se.Language.General.General), Se.Language.General.General, IconNames.Cogs, "#8494a4",
         [
             MakeNumericSettingInt(Se.Language.Options.Settings.NewEmptyDefaultMs, nameof(_vm.NewEmptyDefaultMs)),
             MakeNumericSettingInt(Se.Language.Options.Settings.TimeCodeUpDownStepMs, nameof(_vm.TimeCodeUpDownStepMs), 1, 5000),
@@ -646,7 +668,7 @@ public class SettingsPage : UserControl
             MakeNumericSettingInt(Se.Language.Options.Settings.SettingsBackupMaxCount, nameof(_vm.SettingsBackupMaxCount), 1),
         ]));
 
-        sections.Add(new SettingsSection(Se.Language.General.SubtitleFormats, IconNames.ClosedCaption, "#7fa8f0",
+        sections.Add(new SettingsSection(nameof(Se.Language.General.SubtitleFormats), Se.Language.General.SubtitleFormats, IconNames.ClosedCaption, "#7fa8f0",
         [
             new SettingsItem(Se.Language.Options.Settings.DefaultFormat, () => new ComboBox
             {
@@ -678,7 +700,7 @@ public class SettingsPage : UserControl
                 new Binding(nameof(_vm.AssaAutoSetResolution)) { Source = _vm }),
         ]));
 
-        sections.Add(new SettingsSection(Se.Language.General.SyntaxColoring, IconNames.Palette, "#d966a0",
+        sections.Add(new SettingsSection(nameof(Se.Language.General.SyntaxColoring), Se.Language.General.SyntaxColoring, IconNames.Palette, "#d966a0",
         [
             MakeCheckboxSetting(Se.Language.Options.Settings.ColorDurationTooShort, nameof(_vm.ColorDurationTooShort)),
             MakeCheckboxSetting(Se.Language.Options.Settings.ColorDurationTooLong, nameof(_vm.ColorDurationTooLong)),
@@ -726,9 +748,10 @@ public class SettingsPage : UserControl
             },
             MakeSeparator(),
             new SettingsItem(Se.Language.Options.Settings.ErrorBackgroundColor, () => UiUtil.MakeColorPickerButton(_vm, nameof(_vm.ErrorColor))),
+            MakeCheckboxSetting(Se.Language.Options.Settings.ShowErrorDetailsOnHover, nameof(_vm.ShowErrorDetailsOnHover)),
         ]));
 
-        sections.Add(new SettingsSection(Se.Language.General.VideoPlayer, IconNames.PlayBox, "#a78bfa",
+        sections.Add(new SettingsSection(nameof(Se.Language.General.VideoPlayer), Se.Language.General.VideoPlayer, IconNames.PlayBox, "#a78bfa",
         [
             new SettingsItem(Se.Language.General.VideoPlayer, MakeVideoPlayerComboBox),
             new SettingsItem(Se.Language.Options.Settings.VideoControls,
@@ -841,7 +864,7 @@ public class SettingsPage : UserControl
 
         ]));
 
-        sections.Add(new SettingsSection(Se.Language.General.WaveformSpectrogram, IconNames.Waveform, "#f0b429",
+        sections.Add(new SettingsSection(nameof(Se.Language.General.WaveformSpectrogram), Se.Language.General.WaveformSpectrogram, IconNames.Waveform, "#f0b429",
         [
             new SettingsItem(Se.Language.Options.Settings.WaveformDrawStyle,
                 () => UiUtil.MakeComboBox(_vm.WaveformDrawStyles, _vm, nameof(_vm.SelectedWaveformDrawStyle))),
@@ -857,6 +880,9 @@ public class SettingsPage : UserControl
             MakeCheckboxSetting(Se.Language.Waveform.ShowOriginalSubtitle, nameof(_vm.WaveformShowOriginalSubtitle)),
             MakeCheckboxSetting(Se.Language.Waveform.ShowTimelineTracks, nameof(_vm.WaveformShowTimelineTracks)),
             MakeCheckboxSetting(Se.Language.Waveform.TimelineShowThumbnails, nameof(_vm.WaveformTimelineShowThumbnails)),
+            new SettingsItem(Se.Language.Options.Settings.TimelineTrackFontSize, () => UiUtil.MakeNumericUpDownInt(
+                TimelineTracks.MinFontSize, TimelineTracks.MaxFontSize, TimelineTracks.DefaultFontSize, 120, _vm, nameof(_vm.TimelineTrackFontSize))),
+            new SettingsItem(Se.Language.Options.Settings.TimelineTrackBarColor, () => UiUtil.MakeColorPickerButton(_vm, nameof(_vm.TimelineTrackBarColor))),
 
             new SettingsItem(Se.Language.Options.Settings.WaveformSingleClickAction, () => new ComboBox
             {
@@ -939,6 +965,7 @@ public class SettingsPage : UserControl
             MakeCheckboxSetting(Se.Language.Options.Settings.WaveformTextFontBold, nameof(_vm.WaveformTextFontBold)),
             new SettingsItem(string.Empty, () => UiUtil.MakeButton(Se.Language.Options.Settings.WaveformColorThemesDotDotDot, _vm.OpenWaveformThemesCommand)),
             new SettingsItem(Se.Language.Options.Settings.WaveformTextColor, () => UiUtil.MakeColorPickerButton(_vm, nameof(_vm.WaveformTextColor))),
+            new SettingsItem(Se.Language.Options.Settings.WaveformOriginalTextColor, () => UiUtil.MakeColorPickerButton(_vm, nameof(_vm.WaveformOriginalTextColor))),
             new SettingsItem(Se.Language.Options.Settings.WaveformColor, () => UiUtil.MakeColorPickerButton(_vm, nameof(_vm.WaveformColor))),
             new SettingsItem(Se.Language.Options.Settings.WaveformParagraphBackgroundColor, () => UiUtil.MakeColorPickerButton(_vm, nameof(_vm.WaveformParagraphBackgroundColor))),
             new SettingsItem(Se.Language.Options.Settings.WaveformBackgroundColor, () => UiUtil.MakeColorPickerButton(_vm, nameof(_vm.WaveformBackgroundColor))),
@@ -1001,7 +1028,7 @@ public class SettingsPage : UserControl
             }),
         ]));
 
-        sections.Add(new SettingsSection(Se.Language.General.Tools, IconNames.Tools, "#f0885a",
+        sections.Add(new SettingsSection(nameof(Se.Language.General.Tools), Se.Language.General.Tools, IconNames.Tools, "#f0885a",
         [
             MakeCheckboxSetting(Se.Language.Options.Settings.AllowSingleLetterShortcutsInTextbox, nameof(_vm.AllowSingleLetterShortcutsInTextbox)),
             MakeCheckboxSetting(Se.Language.Options.Settings.AllowTextNavigationShortcutsInTextbox, nameof(_vm.AllowTextNavigationShortcutsInTextbox)),
@@ -1038,6 +1065,11 @@ public class SettingsPage : UserControl
                 IsSwitch = true,
                 TrailingFactory = () => UiUtil.MakeButton(Se.Language.General.Edit, _vm.EditDoNotBreakAfterListCommand),
             },
+            new SettingsItem(Se.Language.Options.Settings.UseTranslationPostProcessDictionary, () => EditorChrome.MakeSwitch(nameof(_vm.ShowPostProcessDictionary), null, _vm))
+            {
+                IsSwitch = true,
+                TrailingFactory = () => UiUtil.MakeButton(Se.Language.Translate.PostProcessEditDictionary, _vm.EditPostProcessDictionaryCommand),
+            },
             new SettingsItem(Se.Language.Options.Settings.SplitOddLinesAction, () => new ComboBox
             {
                 MinWidth = 200,
@@ -1049,6 +1081,16 @@ public class SettingsPage : UserControl
                 }
             }),
             MakeCheckboxSetting(Se.Language.Options.Settings.SplitAtVideoAndTextBoxPositionAllowEmptySecond, nameof(_vm.SplitAtVideoAndTextBoxPositionAllowEmptySecond)),
+            new SettingsItem(Se.Language.Options.Settings.SplitBehavior, () => new ComboBox
+            {
+                MinWidth = 200,
+                DataContext = _vm,
+                [!ItemsControl.ItemsSourceProperty] = new Binding(nameof(_vm.SplitBehaviors)),
+                [!SelectingItemsControl.SelectedItemProperty] = new Binding(nameof(_vm.SelectedSplitBehavior))
+                {
+                    Mode = BindingMode.TwoWay,
+                }
+            }),
             new SettingsItem(Se.Language.Options.Settings.SpellCheckEngine, () => new ComboBox
             {
                 MinWidth = 200,
@@ -1078,7 +1120,7 @@ public class SettingsPage : UserControl
                 () => UiUtil.MakeTextBox(300, _vm, nameof(_vm.MusicSymbolReplace))),
         ]));
 
-        sections.Add(new SettingsSection(Se.Language.General.Appearance, IconNames.EyeSettings, "#4fc3e8",
+        sections.Add(new SettingsSection(nameof(Se.Language.General.Appearance), Se.Language.General.Appearance, IconNames.EyeSettings, "#4fc3e8",
         [
             new SettingsItem(Se.Language.General.Theme, () => ThemePicker.Make(_vm)),
             new SettingsItem(Se.Language.Options.Settings.IconTheme, () => UiUtil.MakeComboBox(_vm.IconThemes, _vm, nameof(_vm.SelectedIconTheme))),
@@ -1140,6 +1182,7 @@ public class SettingsPage : UserControl
             new SettingsItem(Se.Language.Options.Settings.SubtitleGridTextSingleLineSeparator,
                 () => UiUtil.MakeTextBox(150, _vm, nameof(_vm.SubtitleGridTextSingleLineSeparator))),
             new SettingsItem(Se.Language.Options.Settings.SubtitleGridTextDisplay, () => UiUtil.MakeComboBox(_vm.SubtitleGridTextDisplayModes, _vm, nameof(_vm.SelectedSubtitleGridTextDisplayMode))),
+            new SettingsItem(Se.Language.Options.Settings.SubtitleEditBoxPosition, () => UiUtil.MakeComboBox(_vm.SubtitleEditBoxPositions, _vm, nameof(_vm.SelectedSubtitleEditBoxPosition))),
             new SettingsItem(Se.Language.Options.Settings.SubtitleGridShowFormatting, () => UiUtil.MakeComboBox(_vm.SubtitleGridFormattings, _vm, nameof(_vm.SubtitleGridFormatting))),
             MakeCheckboxSetting(Se.Language.Options.Settings.SubtitleGridLiveSpellCheck, nameof(_vm.SubtitleGridLiveSpellCheck)),
             MakeCheckboxSetting(Se.Language.Options.Settings.SubtitleGridCenterText, nameof(_vm.SubtitleGridCenterText)),
@@ -1199,10 +1242,10 @@ public class SettingsPage : UserControl
             }),
         ]));
 
-        sections.Add(new SettingsSection(Se.Language.General.Toolbar, IconNames.DotsHorizontal, "#58c9b4",
+        sections.Add(new SettingsSection(nameof(Se.Language.General.Toolbar), Se.Language.General.Toolbar, IconNames.DotsHorizontal, "#58c9b4",
             _vm.ToolbarItems.Select(MakeToolbarSetting)) { WrapItems = true });
 
-        sections.Add(new SettingsSection(Se.Language.Options.Settings.Network, IconNames.Network, "#6bb84e",
+        sections.Add(new SettingsSection(nameof(Se.Language.Options.Settings.Network), Se.Language.Options.Settings.Network, IconNames.Network, "#6bb84e",
         [
             new SettingsItem(Se.Language.Options.Settings.ProxyAddress, () => UiUtil.MakeTextBox(250, _vm, nameof(_vm.ProxyAddress))),
             MakeCheckboxSetting(Se.Language.Options.Settings.ProxyUseSystemCredentials, nameof(_vm.ProxyUseDefaultCredentials)),
@@ -1239,11 +1282,11 @@ public class SettingsPage : UserControl
             }
         }));
 
-        sections.Add(new SettingsSection(Se.Language.Options.Settings.Updates, IconNames.CloudDownload, "#d0a24e", updateItems));
+        sections.Add(new SettingsSection(nameof(Se.Language.Options.Settings.Updates), Se.Language.Options.Settings.Updates, IconNames.CloudDownload, "#d0a24e", updateItems));
 
         if (_vm.IsFileTypeAssociationsVisible)
         {
-            sections.Add(new SettingsSection(Se.Language.Options.Settings.FileTypeAssociations, IconNames.FileCog, "#b98a5a",
+            sections.Add(new SettingsSection(nameof(Se.Language.Options.Settings.FileTypeAssociations), Se.Language.Options.Settings.FileTypeAssociations, IconNames.FileCog, "#b98a5a",
             [
                 new SettingsItem(string.Empty, () => new ItemsControl
                 {
@@ -1286,7 +1329,7 @@ public class SettingsPage : UserControl
             ]));
         }
 
-        sections.Add(new SettingsSection(Se.Language.Options.Settings.FilesAndLogs, IconNames.FileMultiple, "#5fa8e0",
+        sections.Add(new SettingsSection(nameof(Se.Language.Options.Settings.FilesAndLogs), Se.Language.Options.Settings.FilesAndLogs, IconNames.FileMultiple, "#5fa8e0",
         [
             new SettingsItem(Se.Language.Options.Settings.ShowErrorLogFile,
                 () => UiUtil.MakeLink(Se.GetErrorLogFilePath(), _vm.ShowErrorLogFileCommand).WithBindEnabed(_vm, nameof(_vm.ExistsErrorLogFile)).WithEllipsis()),

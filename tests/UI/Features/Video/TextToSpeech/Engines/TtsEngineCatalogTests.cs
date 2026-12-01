@@ -57,6 +57,20 @@ public class TtsEngineCatalogTests
     }
 
     [Fact]
+    public void IndexTts15IsOnlyAvailableThroughLegacyRestore()
+    {
+        var engines = TtsEngineCatalog.CreateAll(null!);
+
+        Assert.DoesNotContain(engines, e => e is IndexTtsCrispAsr);
+        Assert.Contains(engines, e => e is IndexTts25AudioCpp);
+
+        var restored = Assert.IsType<IndexTtsCrispAsr>(
+            TtsEngineCatalog.CreateLegacyEngine("IndexTTS (CrispASR)"));
+        Assert.Equal("IndexTTS (CrispASR)", restored.Name);
+        Assert.True(restored.SupportsVoiceCloning);
+    }
+
+    [Fact]
     public void ZonosIsOfferedButNotAsACloningEngine()
     {
         // CrispASR's zonos3 backend (ZONOS3-Mini) takes a speaker only as a precomputed
@@ -89,7 +103,7 @@ public class TtsEngineCatalogTests
             Assert.False(VoiceFileRename.CanRename(voice));
         }
 
-        var imogen = Assert.Single(voices, v => ((ZonosTtsVoice)v.EngineVoice).PresetStem == "Imogen_en-British_F_1");
+        var imogen = Assert.Single(voices, v => v.EngineVoice is ZonosTtsVoice { PresetStem: "Imogen_en-British_F_1" });
         Assert.Equal("English - Imogen (British, female)", imogen.Name);
     }
 
@@ -102,6 +116,17 @@ public class TtsEngineCatalogTests
         // that ever gated it was this one line in the catalog.
         Assert.Contains(TtsEngineCatalog.CreateAll(null!), e => e is VibeVoiceCrispAsr);
         Assert.Contains(TtsEngineCatalog.CreateVoiceCloningEngines(), e => e is VibeVoiceCrispAsr);
+    }
+
+    [Fact]
+    public void TheDefaultEngineIsFireRedTts3AndIsOffered()
+    {
+        // The default is restored by name; a rename that left the setting behind would silently
+        // fall back to the first engine in the list.
+        var defaultName = new Nikse.SubtitleEdit.Logic.Config.SeVideoTextToSpeech().Engine;
+
+        var engine = Assert.Single(TtsEngineCatalog.CreateAll(null!), e => e.Name == defaultName);
+        Assert.IsType<FireRedTts3AudioCpp>(engine);
     }
 
     [Fact]

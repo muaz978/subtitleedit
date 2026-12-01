@@ -3,6 +3,104 @@ Subtitle Edit Changelog
 
 -----------------------------------------------------------------------------------------------------
 
+v5.5.0-beta17 (30th of November 2026)
+
+* seconv/Batch convert/OCR: forced cues all, only or both for image sources (e.g. full and forced-only SRT from one Blu-ray track) - thx skylinekiller
+* Auto-translate: OpenCode Go engine - thx andersonru
+* Auto-translate: import/export glossary (TSV, CSV, text, TBX) and post-processing dictionary rules (JSON, TSV, CSV)
+* OpenAI Compatible translate: ask the model to skip thinking, docs mention Rapid-MLX - thx raullenchai
+* TTS: FireRedTTS3 is the default engine, cloning engines ordered by measured quality
+* TTS: Piper 1.8.0 and refreshed voice list (189 voices, incl. Urdu)
+* TTS: Higgs cleans references and cuts the hiss after the last word
+* nOCR: accents and dots stay with their letters in large text - thx Codling
+* Netflix checker: fixes for two-frame gaps, report-only warnings, multiple suggestions per cue and TTML frame rate
+* Themes: refreshed Classic and Pastel video/waveform artwork, seamless empty waveform background
+* Update yt-dlp to 2026.11.23
+* Update German translation - thx FunkyKnilch
+* Update Japanese translation - thx yuk1-kondo/hisui3393
+
+-----------------------------------------------------------------------------------------------------
+
+v5.5.0-beta16 (29th of November 2026)
+
+* Settings: subtitle text box below the grid, above it, or inline editing in the grid
+* macOS: more native look and behaviour (system language on first start, translated app menu, edited dot, title file icon, recent documents) - thx drzaphod85
+* TTS: Irodori Japanese engine, and per-line "Spoken text" (e.g. kana readings) that leaves the subtitle as is
+* Improve time codes: more precise line starts from audio level, voicing and speech-to-text
+* Auto-translate: diarization speaker labels ([SPEAKER_00]) kept out of the engine and preserved - thx mudment
+* Auto-translate: prefer batch cuts at speaker changes, pauses and semicolons
+* Auto-translate: post-translation dictionaries for 16 more languages (55 total), plus fixes for literal apologies/replies in da/sv/nb/de/nl/fr/es/it/pt
+* Auto-break: break before the second speaker's name when both lines start with a name - thx Makar8000
+* Change casing: Fix names shows the first preview line, keeps selections on refresh, and Cancel cancels everything - thx pandalamp
+* Multiple replace: Space toggles, better Tab order and keyboard shortcuts - thx fuadmuslic-a11
+* Single-click action: focus text box without seeking video; undock waveform only keeps the video docked - thx v2901061-bit
+* Settings: restore "Split behavior" for splits at video position - thx kadrimarzouki
+* Settings window opens faster; command palette and settings search more forgiving
+* Screen reader fixes from a live UI Automation audit - thx Shaima-Almarzooqi
+* mpv: play only the front center channel when the setting is on - thx willian-as
+* Matroska: fast open from Samba shares on Linux/macOS - thx nitram3
+* Whisper CPP Vulkan: no crash on CPUs without AVX-512 (whispercpp-197 with runtime CPU variants) - thx roberts-bh
+* Speech to text: honor Purfview XXL --ff_track when transcribing a WAV
+* Plugins: bookmark color carried on paragraphs (bookmarkColor) - thx FabriceM76
+* seconv: Ctrl+C stops cleanly (exit code 130), sup/VobSub output written via temp file
+* seconv: --remove-unicode-control-chars removes bidi marks like the UI
+* Update German translation - thx FunkyKnilch
+* Update Italian translation - thx bovirus
+* Update Japanese translation - thx hisui3393
+* Update Portuguese translation - thx hugok79
+
+-----------------------------------------------------------------------------------------------------
+
+v5.5.0-beta15 (27th of November 2026)
+
+* Video menu: undock video only or waveform only - thx v2901061-bit
+* Grid: hover a tinted cell to see why it is flagged - thx raducufediuc-blip
+* Timeline tracks: own bar color and font size settings - thx hisui3393
+* Point sync: mark synced lines, and leave out the original's display-only rows - thx fraternl
+* Auto-translate: Hy-MT3 replaces Hy-MT2 in llama.cpp translate models - thx Oplay66
+* Unknown subtitle import: more report, table, RTF, JSON and XML layouts recognized
+* PAC: Spanish all-caps no longer detected as Greek, and save with the right code page - thx enricvp75
+* Grid column widths are kept when the layout is rebuilt; retry an empty audio track list - thx v2901061-bit
+* Crisp ASR: warn when the Linux CUDA build falls back to CPU - thx Varnyth
+* Piper: newer voices (e.g. Urdu) download again - thx arifsidiqi52-hash
+* Waveform: font fallback per character run fixes boxes for CJK Extension B - thx sojey
+* Paste and auto-break: no spaces when joining CJK/Thai lines
+* Toggle buttons: checked icon contrast across themes - thx pdjdev
+* Adobe Encore export: count line breaks correctly - thx unsafePtr
+* Settings: OK after Apply keeps the detected FFmpeg path
+* Advanced TTS settings open faster (ffmpeg rubberband probe cached)
+* Update whisper.cpp to v1.9.6
+* Update German translation - thx FunkyKnilch
+* Update Italian translation - thx bovirus
+* Update Japanese translation - thx hisui3393
+* Update Korean translation - thx 12si27
+* Update Ukrainian translation - thx Oleghishak
+
+-----------------------------------------------------------------------------------------------------
+
+v5.5.0-beta14 (25th of November 2026)
+
+* Auto-translate: editable post-processing dictionaries (39 bundled), with suggestions shown beside the engine draft
+* Auto-translate "Keep line breaks": repair line counts and break with the target language's rules (incl. CJK)
+* Paste: text wrapped by its source (e.g. PDF) is joined and auto-broken - thx swiatgluchych-poland
+* Word lists: edit the do-not-break-after list
+* Waveform: own color for original subtitle text - thx bichitoxxx
+* Waveform: Ctrl/Cmd+click on a line toggles it in the selection - thx bichitoxxx
+* Copy text from original shortcut now also works on reference-only rows - thx fraternl
+* Settings import: Apply keeps the imported panel layout - thx FunkyKnilch/Golden007-prog
+* About window: aurora backdrop behind frosted glass
+* Plugins: send the original subtitle in request.json
+* mpv: fix fullscreen losing the video (mpv Metal)
+* mpv OpenGL: recover when the video control never initializes
+* Fluent 2: draw one field border on time code and seconds up/downs
+* Faster subtitle file reading
+* SubRip/CSV: keep valid cues around malformed timing rows
+* Fix loading malformed TTML and YouTube timed text + Nuendo CSV crash after a malformed row
+* Update llama.cpp to b12675 and CrispEmbed to v0.17.21
+* Update Japanese translation - thx hisui3393
+
+-----------------------------------------------------------------------------------------------------
+
 v5.5.0-beta13 (24th of November 2026)
 
 * Update to Avalonia 12.2 with the Fluent 2 theme, full-row selection highlight in the grid

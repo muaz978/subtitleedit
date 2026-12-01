@@ -40,6 +40,18 @@ public class LanguageTranslate
     public string SynopsisHint { get; set; }
     public string Glossary { get; set; }
     public string GlossaryHint { get; set; }
+    public string ImportGlossary { get; set; }
+    public string ExportGlossary { get; set; }
+    public string GlossaryFiles { get; set; }
+    public string GlossaryTabSeparated { get; set; }
+    public string GlossaryCommaSeparated { get; set; }
+    public string GlossaryText { get; set; }
+    public string GlossaryTbx { get; set; }
+    public string GlossaryReplaceQuestion { get; set; }
+    public string GlossaryNoTermsFound { get; set; }
+    public string GlossaryNothingToExport { get; set; }
+    public string GlossaryXTermsImported { get; set; }
+    public string GlossaryXTermsExported { get; set; }
     public string PreviousLinesAsContext { get; set; }
     public string LinesPerBatch { get; set; }
     public string KeepLineBreaks { get; set; }
@@ -59,6 +71,22 @@ public class LanguageTranslate
     public string ServerRunningAtX { get; set; }
     public string CustomPromptHint { get; set; }
     public string EditTranslationHint { get; set; }
+    public string PostProcessDictionary { get; set; }
+    public string PostProcessDictionaryHint { get; set; }
+    public string PostProcessSummary { get; set; }
+    public string PostProcessNoDictionary { get; set; }
+    public string PostProcessOriginal { get; set; }
+    public string PostProcessCurrent { get; set; }
+    public string PostProcessRevert { get; set; }
+    public string PostProcessNextMatch { get; set; }
+    public string PostProcessEditDictionary { get; set; }
+    public string PostProcessFixedX { get; set; }
+    public string PostProcessToCheckX { get; set; }
+    public string PostProcessAccept { get; set; }
+    public string PostProcessAlternatives { get; set; }
+    public string PostProcessFixBadge { get; set; }
+    public string PostProcessCheckBadge { get; set; }
+    public string PostProcessEngineTranslationX { get; set; }
     public string LlamaCppDownloadEngineAndModelPrompt { get; set; }
     public string LlamaCppDownloadModelPrompt { get; set; }
     public string MicrosoftTranslatorRegionHint { get; set; }
@@ -102,7 +130,19 @@ public class LanguageTranslate
         Synopsis = "Synopsis";
         SynopsisHint = "Optional description of the content (genre, setting, tone) - included in every request";
         Glossary = "Glossary";
-        GlossaryHint = "One per line: source term = translation";
+        GlossaryHint = "One per line: source term = translation (a tab works too)";
+        ImportGlossary = "Import glossary";
+        ExportGlossary = "Export glossary";
+        GlossaryFiles = "Glossary files";
+        GlossaryTabSeparated = "Tab-separated";
+        GlossaryCommaSeparated = "Comma-separated";
+        GlossaryText = "Text (source = translation)";
+        GlossaryTbx = "TBX (TermBase eXchange)";
+        GlossaryReplaceQuestion = "Replace the current glossary?" + System.Environment.NewLine + System.Environment.NewLine + "No adds the imported terms to it.";
+        GlossaryNoTermsFound = "No terms found in the file.";
+        GlossaryNothingToExport = "The glossary is empty.";
+        GlossaryXTermsImported = "{0} terms imported";
+        GlossaryXTermsExported = "{0} terms exported";
         PreviousLinesAsContext = "Previous lines as context";
         LinesPerBatch = "Lines per batch";
         KeepLineBreaks = "Keep line breaks";
@@ -122,6 +162,22 @@ public class LanguageTranslate
         ServerRunningAtX = "Server running at {0}";
         CustomPromptHint = "Custom instructions ({0} = source language, {1} = target language); empty = built-in prompt";
         EditTranslationHint = "Click the selected row's translation to edit it (Enter saves, Escape cancels)";
+        PostProcessDictionary = "Post-processing dictionary";
+        PostProcessDictionaryHint = "Check short cues after each translation run. Fixes are applied automatically; for context-dependent cues the first suggestion is applied and marked for checking.";
+        PostProcessSummary = "{0} fixed · {1} to check";
+        PostProcessNoDictionary = "No dictionary for the selected languages";
+        PostProcessOriginal = "Engine translation";
+        PostProcessCurrent = "Fixed translation";
+        PostProcessRevert = "Revert to engine translation";
+        PostProcessNextMatch = "Next dictionary match";
+        PostProcessEditDictionary = "Edit dictionary...";
+        PostProcessFixedX = "{0} fixed";
+        PostProcessToCheckX = "{0} to check";
+        PostProcessAccept = "Looks good";
+        PostProcessAlternatives = "Alternatives";
+        PostProcessFixBadge = "Dictionary fix";
+        PostProcessCheckBadge = "Check in context";
+        PostProcessEngineTranslationX = "Engine translation: {0}";
         LlamaCppDownloadEngineAndModelPrompt = "llama.cpp requires the llama-server engine and a translation model to be downloaded. Download now?";
         LlamaCppDownloadModelPrompt = "llama.cpp requires the selected translation model to be downloaded. Download now?";
         MicrosoftTranslatorRegionHint = "Only for a regional or multi-service Azure resource, e.g. westeurope (see Keys and Endpoint in the Azure portal) - leave empty for a global resource";

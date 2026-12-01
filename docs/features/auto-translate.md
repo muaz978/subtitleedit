@@ -11,8 +11,8 @@ Automatically translate subtitles using various translation engines and AI servi
 ## How to Use
 
 1. Open **Translate → Auto-translate...**
-2. Select a translation engine
-3. Select the source and target languages (the button between them swaps the two)
+2. Select a translation engine in the top toolbar. Its settings gear is at the far right
+3. Select the source and target languages in the same toolbar. The button between them swaps the two
 4. Click **Translate** to start
 5. Review the translations in the grid
 6. Click **OK** to apply
@@ -27,6 +27,23 @@ The shortcut **Auto-translate selected lines (no prompt, use last engine/languag
 
 **Find...** and **Replace...** (right-click a line in the grid, Ctrl+F / Ctrl+H, Cmd+F / Cmd+Option+F on macOS) open the same Find and Replace windows as the main window, so a recurring error in the translation can be fixed before you click **OK**. F3 and Shift+F3 repeat the last search. Only the translation column is searched, and text can't be replaced while a translation is running.
 
+### Post-processing dictionary
+
+Turn on **Post-processing dictionary** to check short cues after each translation run. The dictionary matches the source cue and the engine's full draft. A fix is applied straight away. For a cue whose wording depends on the scene, the first suggestion is applied and the line is marked to check.
+
+A changed line shows the engine's text struck through under the fix in the grid. The toolbar counts how many lines were fixed and how many are still to check. Click **Next dictionary match** to go through them: a card under the grid shows the engine translation next to the fixed translation, which you can edit. Pick one of the **Alternatives**, click **Looks good** to keep the applied suggestion, or use **Revert to engine translation**. The switch works live: switching it on fixes the lines already translated, and switching it off puts the engine translation back on every fixed line. A line you edited yourself keeps your edit. To hide the dictionary from the Auto Translate window, turn off **Auto-translate: show post-processing dictionary** in **Options → Settings → Tools**. While it is hidden, no fixes are applied. The setting also has an **Edit dictionary...** button.
+
+Click **Edit dictionary...** to change the rules for the selected languages. Select a rule to edit or remove, or start a new rule. Enter the exact source cue and engine translation. Use **Suggest for review** for wording that depends on the scene; the first suggestion is the one applied. Saving or deleting a rule updates your personal copy for that target language, and the next run uses it.
+
+**Import...** and **Export...** (next to the target language) load and save the rules of the selected target language:
+
+- **Subtitle Edit dictionary (JSON)** (`.json`) — the dictionary's own format, with every rule detail. A file for another target language is refused: select that language first
+- **Tab-separated** (`.tsv`) and **Comma-separated** (`.csv`) — one rule per row, for a spreadsheet. Export writes the columns *Source language, Source, Engine translation, Replacement, Suggestions, Note*, with ` | ` between suggestions; a rule with a replacement leaves *Suggestions* empty. On import the header row may list these columns in any order. Without a header row the columns are *Source, Engine translation, Replacement, Note*, for the source language selected in the editor
+
+Import asks whether to replace the current rules or add to them; an imported rule replaces a rule for the same source language, source cue and engine translation. Rules that are not valid (markup, a speaker label, the target language as source) are skipped, and the status line says how many and why.
+
+The dictionary is used only in the Auto Translate window. Batch Convert does not apply it.
+
 ## Supported Engines
 
 - **Google Translate V1 API** — Free Google Translate. When Google answers with its "unusual traffic" block page, Subtitle Edit retries the request through a fallback endpoint (`clients5.google.com`) before giving up; a block is on Google's side and is usually lifted again after minutes to a few hours
@@ -40,9 +57,9 @@ The shortcut **Auto-translate selected lines (no prompt, use last engine/languag
 - **LM Studio advanced (local LLM)** — LM Studio translated in batches with surrounding context, a synopsis and a glossary; see [Advanced local engines](auto-translate-advanced.md)
 - **Ollama (local LLM)** — Local LLM-based translation
 - **Ollama advanced (local LLM)** — Ollama translated in batches with surrounding context, a synopsis and a glossary; see [Advanced local engines](auto-translate-advanced.md)
-- **llama.cpp (local LLM)** — Server-managed local LLM translation; Subtitle Edit downloads llama.cpp and a curated model (Index-Translate, TranslateGemma, Gemma 4, Qwen, Aya Expanse, MiLMMT, Hy-MT2 or TranslatePsy-AfriSLM for English ↔ 19 African languages) and runs a local `llama-server` for you. See [Best local models for translating from English](#best-local-models-for-translating-from-english) for a recommendation and [Using your own model](#llamacpp-using-your-own-model) to run a model we don't ship, such as TranslateGemma 27B
+- **llama.cpp (local LLM)** — Server-managed local LLM translation; Subtitle Edit downloads llama.cpp and a curated model (Index-Translate, TranslateGemma, Gemma 4, Qwen, Aya Expanse, MiLMMT, Hy-MT3 or TranslatePsy-AfriSLM for English ↔ 19 African languages) and runs a local `llama-server` for you. See [Best local models for translating from English](#best-local-models-for-translating-from-english) for a recommendation and [Using your own model](#llamacpp-using-your-own-model) to run a model we don't ship, such as TranslateGemma 27B
 - **llama.cpp advanced (local LLM)** — The managed llama.cpp server translated in batches with surrounding context, a synopsis and a glossary; see [Advanced local engines](auto-translate-advanced.md)
-- **OpenAI Compatible API** — Generic engine for any service exposing an OpenAI-compatible `chat/completions` endpoint (vLLM, KoboldCpp, a llama.cpp server on another machine, cloud providers, ...); configure URL, model, prompt, and an optional API key
+- **OpenAI Compatible API** — Generic engine for any service exposing an OpenAI-compatible `chat/completions` endpoint (vLLM, KoboldCpp, Rapid-MLX on Apple Silicon, a llama.cpp server on another machine, cloud providers, ...); configure URL, model, prompt, and an optional API key
 - **OpenAI Compatible API advanced** — Any OpenAI-compatible `chat/completions` endpoint, for example a hosted provider, translated in batches with surrounding context, a synopsis and a glossary; see [Advanced local engines](auto-translate-advanced.md)
 - **Anthropic Claude** — AI translation (requires API key)
 - **Groq** — AI translation (requires API key)
@@ -87,10 +104,10 @@ To translate English subtitles into Spanish, German, Danish or another language 
 | **Index-Translate 2B (Q8_0)** | 2.1 GB | Best small model, for limited memory or when speed matters most. About 0.6 s per line, with more slips than the 9B |
 | **Gemma 4 E4B it (Q4_K_M)** | 5.4 GB | Good alternative at about 1 s per line, with more errors than the 9B in Danish and German but not in Japanese |
 | **TranslateGemma 12B (Q4_K_M)** | 7.3 GB | Close to the 9B in quality, but it can return English lines untranslated when lines are merged into one request. Subtitle Edit detects this and retries, so it can take longer |
-| **Hy-MT2 30B-A3B (IQ3_XXS)** | 11.6 GB | Best with idioms ("That ship has sailed" becomes the matching local expression, not a literal ship) and faster than the 9B, with small slips such as a missing apostrophe. No Danish, Swedish, Norwegian or Finnish |
+| **Hy-MT3 30B-A3B (IQ3_XXS)** | 11.6 GB | Best with idioms ("That ship has sailed" becomes the matching local expression, not a literal ship) and faster than the 9B. Covers 102 languages and was the best we tested into German and Swedish and as good as the best into French, Spanish and Japanese, but it makes more mistakes in Danish than Index-Translate 9B |
 | **TranslatePsy-AfriSLM 4B** | 3.1 GB | The one to use for the 19 African languages it covers |
 
-These recommendations come from small tests of about 24 lines of English dialogue, mostly into Danish, German and Japanese, with Index-Translate 9B also tested into Spanish, French, Russian and Chinese. Results for other languages can differ, so try a few lines before translating a whole file.
+These recommendations come from small tests of about 24 lines of English dialogue, mostly into Danish, German and Japanese, with Index-Translate 9B also tested into Spanish, French, Russian and Chinese, and Hy-MT3 into Spanish, French and Swedish. Results for other languages can differ, so try a few lines before translating a whole file.
 
 **CrispASR MADLAD** made more meaning errors than Index-Translate 9B in the same tests (5 against 1 of 24 lines into German). Its strength is its long language list.
 
@@ -148,6 +165,26 @@ your own OpenAI-compatible server (vLLM, KoboldCpp, ...), paste it into the engi
 
 Headless runs take the same prompt via `seconv --translate-prompt:<text|file>` — see
 [Auto-translate (command line)](../reference/command-line.md#custom-prompt).
+
+## Thinking models (OpenAI Compatible API)
+
+Some models, such as Qwen3.5, think before they answer by default. **OpenAI Compatible API** asks
+the model to skip that step: every request carries `"chat_template_kwargs": {"enable_thinking": false}`,
+which llama-server, mlx_lm.server, vLLM and Rapid-MLX pass on to the model's chat template. Without
+it, one subtitle line can take minutes, or the server's reply limit is used up by the thinking and
+the translation comes back empty.
+
+- A server that does not know the field and rejects the request (some hosted providers do) gets
+  the same request again without it. Subtitle Edit then leaves the field out for the rest of the
+  run.
+- Ollama's OpenAI-compatible endpoint ignores the field, so a thinking model keeps thinking there.
+  Use the **Ollama** engine for Ollama instead.
+- If a reply holds only the model's thinking and no translation, Subtitle Edit stops with an error
+  instead of writing an empty line. Turn thinking off on the server (llama-server:
+  `--reasoning off`) or pick a model that does not think.
+
+The advanced engines handle thinking their own way; see
+[Advanced local engines](auto-translate-advanced.md).
 
 ## Engine Configuration
 

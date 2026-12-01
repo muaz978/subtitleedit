@@ -98,11 +98,11 @@ The general `qwen3-asr-1.7b` and Whisper `large-v3-turbo` models are also strong
 2. Go to **Video → Speech to text...**
 3. Select an **Engine** from the dropdown. Next to it are buttons for the engine website, engine download (when it is not installed yet) and engine settings (backend and update status, for installed local engines). A **Backend** dropdown appears below for Whisper CPP and Crisp ASR
 4. Select a **Model** (larger models usually improve accuracy but take more time and disk space)
-5. Select the **Language** of the audio, or use auto-language when the selected engine supports it
+5. Select the **Input language** of the audio, or use auto-language when the selected engine supports it
 6. Optionally enable:
    - **Translate to English** — Translate non-English audio to English
-   - **Post-processing** — Adjust timings, fix casing, merge lines, add periods, etc. (the settings button next to it opens the options)
-7. Click **Transcribe**
+   - **Post processing** — Adjust timings, fix casing, merge lines, add periods, etc. (the settings button next to it opens the options)
+7. Click **Transcribe** at the bottom right
 
 ## Models
 
@@ -118,7 +118,7 @@ Models ending in `.en` are English-only and perform better for English audio. Mo
 ## Batch Mode
 
 Transcribe multiple video files at once:
-1. Click **Batch mode**
+1. Switch to **Batch mode** at the bottom left. If you open Speech to text without a video, the window starts in batch mode.
 2. Add video files
 3. Click **Transcribe**
 4. Results are saved as `.srt` files next to the video files
@@ -144,6 +144,19 @@ To keep VAD and only change how it behaves, put `--vad` in the advanced paramete
 
 If a Crisp ASR run with VAD comes back with no lines at all - Silero can reject a short clip as non-speech - Subtitle Edit retries once with VAD suppressed before reporting an empty result.
 
+### Crisp ASR GPU builds on Linux
+
+On Linux x64 the Crisp ASR download asks for a build: CPU, Vulkan, CUDA (12 or 13) or ROCm.
+
+- **CUDA**: the Linux CUDA build does **not** include the CUDA runtime (the Windows build does). Install the CUDA toolkit from your distribution - it provides `libcudart` and `libcublas` - and pick the CUDA build with the same major version: CUDA 12 needs `libcudart.so.12` / `libcublas.so.12`, CUDA 13 needs the `.so.13` pair. Check the installed version with your package manager (for example `pacman -Q cuda` on Arch-based distributions).
+- **Vulkan** only needs the GPU driver, so it is the easiest GPU option when you do not want to install CUDA.
+
+Without the right runtime, the CUDA build does not fail - it quietly runs on the CPU, which is much slower. Subtitle Edit detects this after the run, writes it to the tools log and shows a *GPU not used* warning (once per session) that names the missing libraries. To check by hand:
+
+```bash
+ldd ~/.config/"Subtitle Edit"/CrispASR/libggml-cuda.so | grep "not found"
+```
+
 ## Isolate speech (Crisp ASR)
 
 With a Crisp ASR engine selected, **Isolate speech (slow)** splits the speech from music and sound effects before the audio is transcribed. The engine - and its voice activity detection - then only hears the dialogue.
@@ -157,7 +170,7 @@ Use it for audio with loud or constant music: trailers, music videos, action sce
 
 ## Post-Processing Settings
 
-Click the **Post-processing** button to configure:
+Click the settings button next to **Post processing** to configure:
 - Adjust timings (using waveform peak data)
 - Fix short durations
 - Fix casing

@@ -9,9 +9,18 @@ public class LanguageSettingsWordLists
     public string RemovedWords { get; set; }
     public string AddRemovedWord { get; set; }
     public string OcrFixList { get; set; }
+    public string TranslationTargetLanguage { get; set; }
+    public string TranslationSourceLanguage { get; set; }
+    public string TranslationSourceCue { get; set; }
+    public string TranslationReviewOnly { get; set; }
+    public string TranslationRuleOutput { get; set; }
+    public string TranslationRuleNote { get; set; }
+    public string TranslationRules { get; set; }
+    public string SaveTranslationRule { get; set; }
     public string UnableToAddItem { get; set; }
     public string UnableToRemoveItem { get; set; }
     public string RegexRulesDotDotDot { get; set; }
+    public string DoNotBreakAfterListDotDotDot { get; set; }
     public string RegexRulesTitle { get; set; }
     public string RegexRulesDescription { get; set; }
     public string RegexRules { get; set; }
@@ -38,6 +47,17 @@ public class LanguageSettingsWordLists
     public string UpdateRule { get; set; }
     public string DeleteRule { get; set; }
     public string NewRule { get; set; }
+    public string ImportRules { get; set; }
+    public string ExportRules { get; set; }
+    public string TranslationDictionaryFiles { get; set; }
+    public string TranslationDictionaryJson { get; set; }
+    public string ImportRulesReplaceQuestion { get; set; }
+    public string ImportRulesWrongTargetX { get; set; }
+    public string ImportRulesNoneFound { get; set; }
+    public string ImportRulesXImported { get; set; }
+    public string ImportRulesXImportedYSkipped { get; set; }
+    public string ExportRulesNothing { get; set; }
+    public string ExportRulesXExported { get; set; }
     public string BuiltInRulesCanOnlyBeDisabled { get; set; }
     public string RuleAlreadyExists { get; set; }
     public string Insert { get; set; }
@@ -72,9 +92,18 @@ public class LanguageSettingsWordLists
         RemovedWords = "Removed from dictionary";
         AddRemovedWord = "Add removed word";
         OcrFixList = "OCR fix list";
+        TranslationTargetLanguage = "Target language";
+        TranslationSourceLanguage = "Source language";
+        TranslationSourceCue = "Exact source cue";
+        TranslationReviewOnly = "Suggest for review";
+        TranslationRuleOutput = "Replacement or one suggestion per line";
+        TranslationRuleNote = "Review note (optional)";
+        TranslationRules = "Translation rules";
+        SaveTranslationRule = "Save rule";
         UnableToAddItem = "Unable to add item, it probably already exists!";
         UnableToRemoveItem = "Unable to remove item!";
         RegexRulesDotDotDot = "Regex rules...";
+        DoNotBreakAfterListDotDotDot = "Do-not-break-after list...";
         RegexRulesTitle = "OCR regex rules - {0}";
         RegexRulesDescription = "Regular expressions used by \"Fix common OCR errors\" in Fix common errors. Turn a rule off to stop it, or add your own.";
         RegexRules = "Rules";
@@ -101,6 +130,17 @@ public class LanguageSettingsWordLists
         UpdateRule = "Update rule";
         DeleteRule = "Delete rule";
         NewRule = "New rule";
+        ImportRules = "Import rules";
+        ExportRules = "Export rules";
+        TranslationDictionaryFiles = "Dictionary files";
+        TranslationDictionaryJson = "Subtitle Edit dictionary (JSON)";
+        ImportRulesReplaceQuestion = "Replace all rules for this target language?" + System.Environment.NewLine + System.Environment.NewLine + "No adds the imported rules to them.";
+        ImportRulesWrongTargetX = "The file holds rules for {0}. Select that target language first.";
+        ImportRulesNoneFound = "No rules found in the file.";
+        ImportRulesXImported = "{0} rules imported";
+        ImportRulesXImportedYSkipped = "{0} rules imported, {1} skipped: {2}";
+        ExportRulesNothing = "There are no rules to export.";
+        ExportRulesXExported = "{0} rules exported";
         BuiltInRulesCanOnlyBeDisabled = "Built-in rules can only be turned off - change the pattern and add it as your own rule.";
         RuleAlreadyExists = "A rule with this pattern already exists.";
         Insert = "Insert";

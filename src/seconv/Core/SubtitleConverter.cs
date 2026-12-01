@@ -108,6 +108,11 @@ internal class SubtitleConverter
         var inputFiles = GetInputFiles(options);
         foreach (var target in targets)
         {
+            if (merged.Cancelled)
+            {
+                break;
+            }
+
             var result = await ConvertSingleTargetAsync(options with { TranslateTo = target }, new List<string>(inputFiles));
             merged.TotalFiles += result.TotalFiles;
             merged.SuccessfulFiles += result.SuccessfulFiles;
@@ -115,6 +120,7 @@ internal class SubtitleConverter
             merged.Errors.AddRange(result.Errors.Select(p => $"[{target}] {p}"));
             merged.Warnings.AddRange(result.Warnings.Select(p => $"[{target}] {p}"));
             merged.Files.AddRange(result.Files);
+            merged.Cancelled |= result.Cancelled;
         }
 
         return merged;
@@ -200,10 +206,15 @@ internal class SubtitleConverter
             // to text and re-rasterising at the CLI's default font. Detect once up front so
             // the per-file loop below sees only text-eligible inputs.
             var imageTargetHandler = ImageOutputWriter.TryCreateHandler(LibSEIntegration.NormalizeFormatName(options.Format));
+            if (imageTargetHandler is not null && options.ForcedCues != ForcedCuesMode.All)
+            {
+                result.Warnings.Add($"--forced-cues applies to text output only and was ignored for '{options.Format}'.");
+            }
 
             var fileIndex = 1;
             foreach (var inputFile in inputFiles)
             {
+                CliCancellation.ThrowIfCancellationRequested();
                 // --keep-timestamp: read the source's timestamps before anything is written, as
                 // --overwrite can make the output the input file itself.
                 var sourceTimestamps = options.KeepTimestamp ? FileTimestampHelper.Capture(inputFile) : null;
@@ -263,9 +274,10 @@ internal class SubtitleConverter
                                 "--output-filename can only target a single track. Use --track-number to select one.");
                         }
 
-                        foreach (var track in tracks)
+                        foreach (var track in ExpandForcedCues(tracks, options, inputFile, result))
                         {
-                            var outputFile = ResolveOutputFileName(inputFile, options, AppendForcedToken(translateToSuffix ?? LanguageToken(options, track.LanguageCode), track.IsForced), track.TrackNumber, _usedOutputFileNames);
+                            CliCancellation.ThrowIfCancellationRequested();
+                            var outputFile = ResolveOutputFileName(inputFile, ForcedCuesCopyOptions(options, track), AppendForcedToken(translateToSuffix ?? LanguageToken(options, track.LanguageCode), track.IsForced), track.TrackNumber, _usedOutputFileNames);
                             EnsureBurnInWritable(outputFile, options);
                             var trackLabel = track.TrackNumber.HasValue ? $"#{track.TrackNumber.Value} " : string.Empty;
                             var langLabel = string.IsNullOrEmpty(track.LanguageCode) ? string.Empty : $"[{track.LanguageCode}] ";
@@ -288,7 +300,7 @@ internal class SubtitleConverter
                         }
                     }
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (!CliCancellation.IsCancellationRequested)
                 {
                     var msg = ErrorMessageFormatter.FormatForUser(ex, options.Verbose);
                     result.FailedFiles++;
@@ -304,12 +316,92 @@ internal class SubtitleConverter
                 fileIndex++;
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!CliCancellation.IsCancellationRequested)
         {
             result.Errors.Add($"Conversion failed: {ErrorMessageFormatter.FormatForUser(ex, options.Verbose)}");
         }
+        catch (Exception) when (CliCancellation.IsCancellationRequested)
+        {
+            // Ctrl+C: whatever failed after it (a killed ffmpeg/llama-server, a cancelled
+            // request) is the cancellation, not a broken file. Files already done stay listed.
+            result.Cancelled = true;
+        }
 
         return result;
+    }
+
+    /// <summary>
+    /// <c>--forced-cues</c>: turns each loaded track into the outputs asked for, by the forced
+    /// flag on each cue (see <see cref="ImageOcrLoader"/>). "only" keeps just the forced cues,
+    /// "both" adds a forced-only copy after the full track - same OCR text and times, no second
+    /// OCR run. A forced-only output is marked forced, so it is named "name.forced.srt". A track
+    /// with no forced cues gets no forced-only output, and the run says so.
+    /// </summary>
+    internal static List<ContainerSubtitleLoader.LoadedTrack> ExpandForcedCues(
+        List<ContainerSubtitleLoader.LoadedTrack> tracks, ConversionOptions options, string inputFile, ConversionResult result)
+    {
+        if (options.ForcedCues == ForcedCuesMode.All)
+        {
+            return tracks;
+        }
+
+        var expanded = new List<ContainerSubtitleLoader.LoadedTrack>();
+        foreach (var track in tracks)
+        {
+            var total = track.Subtitle.Paragraphs.Count;
+            var forced = track.Subtitle.Paragraphs.Where(p => p.Forced).ToList();
+            var trackLabel = track.TrackNumber.HasValue ? $" track #{track.TrackNumber.Value}" : string.Empty;
+            if (!options.Quiet)
+            {
+                var name = Path.GetFileName(inputFile);
+                if (forced.Count > 0)
+                {
+                    AnsiConsole.MarkupLineInterpolated($"[dim]{name}{trackLabel}: {forced.Count} of {total} cue(s) flagged forced.[/]");
+                }
+                else
+                {
+                    AnsiConsole.MarkupLineInterpolated($"[dim]{name}{trackLabel}: no embedded forced cues detected.[/]");
+                }
+            }
+
+            if (options.ForcedCues == ForcedCuesMode.Both)
+            {
+                expanded.Add(track);
+            }
+
+            if (forced.Count == 0)
+            {
+                result.Warnings.Add(options.ForcedCues == ForcedCuesMode.Only
+                    ? $"{Path.GetFileName(inputFile)}{trackLabel}: no embedded forced cues detected - nothing saved (--forced-cues:only)."
+                    : $"{Path.GetFileName(inputFile)}{trackLabel}: no embedded forced cues detected - forced-only file not saved.");
+                continue;
+            }
+
+            var forcedSubtitle = new Subtitle(track.Subtitle, false);
+            forcedSubtitle.Paragraphs.Clear();
+            forcedSubtitle.Paragraphs.AddRange(forced.Select(p => new Nikse.SubtitleEdit.Core.Common.Paragraph(p)));
+            forcedSubtitle.Renumber();
+            expanded.Add(track with { Subtitle = forcedSubtitle, IsForced = true, IsForcedCuesCopy = true });
+        }
+
+        return expanded;
+    }
+
+    /// <summary>
+    /// <c>--forced-cues:both</c> with <c>--output-filename</c>: the full file takes the given
+    /// name and the forced-only copy gets ".forced" before the extension ("out.srt" →
+    /// "out.forced.srt") instead of the collision fallback "out_2.srt".
+    /// </summary>
+    private static ConversionOptions ForcedCuesCopyOptions(ConversionOptions options, ContainerSubtitleLoader.LoadedTrack track)
+    {
+        if (!track.IsForcedCuesCopy || options.ForcedCues != ForcedCuesMode.Both || string.IsNullOrEmpty(options.OutputFilename))
+        {
+            return options;
+        }
+
+        var ext = Path.GetExtension(options.OutputFilename);
+        var stem = options.OutputFilename.Substring(0, options.OutputFilename.Length - ext.Length);
+        return options with { OutputFilename = stem + ".forced" + ext };
     }
 
     /// <summary>
@@ -483,7 +575,7 @@ internal class SubtitleConverter
                 }
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!CliCancellation.IsCancellationRequested)
         {
             var msg = ErrorMessageFormatter.FormatForUser(ex, options.Verbose);
             result.FailedFiles = vobFiles.Count;
@@ -620,7 +712,7 @@ internal class SubtitleConverter
                 AnsiConsole.MarkupLine($" [green]done ({items.Count} bitmap(s)).[/]");
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!CliCancellation.IsCancellationRequested)
         {
             var msg = ErrorMessageFormatter.FormatForUser(ex, options.Verbose);
             result.FailedFiles++;
@@ -708,7 +800,7 @@ internal class SubtitleConverter
                     AnsiConsole.MarkupLine($" [green]done ({items.Count} bitmap(s)).[/]");
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!CliCancellation.IsCancellationRequested)
             {
                 var msg = ErrorMessageFormatter.FormatForUser(ex, options.Verbose);
                 result.FailedFiles++;
@@ -786,7 +878,7 @@ internal class SubtitleConverter
                     AnsiConsole.MarkupLine($" [green]done ({items.Count} bitmap(s)).[/]");
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!CliCancellation.IsCancellationRequested)
             {
                 var msg = ErrorMessageFormatter.FormatForUser(ex, options.Verbose);
                 result.FailedFiles++;
@@ -894,7 +986,7 @@ internal class SubtitleConverter
                     AnsiConsole.MarkupLine($" [green]done ({items.Count} bitmap(s)).[/]");
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!CliCancellation.IsCancellationRequested)
             {
                 var msg = ErrorMessageFormatter.FormatForUser(ex, options.Verbose);
                 result.FailedFiles++;
@@ -1125,7 +1217,7 @@ internal class SubtitleConverter
         // batch convert order (fix-common-errors etc. run on the translated text).
         if (_translateRunner != null)
         {
-            await _translateRunner.TranslateAsync(subtitle, CancellationToken.None);
+            await _translateRunner.TranslateAsync(subtitle, CliCancellation.Token);
         }
 
         if (options.Operations.Count > 0)
@@ -1173,6 +1265,8 @@ internal class SubtitleConverter
             BurnInRunner.ApplyEffects(subtitle, options.BurnInEffects);
         }
 
+        // The last point to stop before an existing output is replaced.
+        CliCancellation.ThrowIfCancellationRequested();
         LibSEIntegration.SaveSubtitle(
             subtitle,
             outputFile,
@@ -1349,6 +1443,14 @@ internal class SubtitleConverter
     }
 }
 
+/// <summary><c>--forced-cues</c>: all cues, only the cues flagged forced, or both files from one OCR run.</summary>
+internal enum ForcedCuesMode
+{
+    All,
+    Only,
+    Both,
+}
+
 internal record class ConversionOptions
 {
     public required IReadOnlyList<string> Patterns { get; init; }
@@ -1459,6 +1561,13 @@ internal record class ConversionOptions
     public string? CustomFormatFile { get; init; }
     public IReadOnlyList<int> TrackNumbers { get; init; } = [];
     public bool ForcedOnly { get; init; }
+
+    /// <summary>
+    /// <c>--forced-cues</c>: which cues of an image source to save, by each cue's own forced
+    /// flag (PGS composition object, VobSub/HD-DVD forced display command) - not the
+    /// container's track-level forced flag, which <see cref="ForcedOnly"/> filters on.
+    /// </summary>
+    public ForcedCuesMode ForcedCues { get; init; } = ForcedCuesMode.All;
 
     /// <summary>OCR engine identifier: <c>tesseract</c> | <c>nocr</c> | <c>binaryocr</c> | <c>ollama</c> | <c>llamacpp</c> | <c>paddle</c> | <c>applevision</c>.</summary>
     public string OcrEngine { get; init; } = "tesseract";
@@ -1612,7 +1721,11 @@ internal class ConversionResult
     public List<string> Warnings { get; set; } = new();
 
     public List<FileConversionResult> Files { get; set; } = new();
-    public bool Success => FailedFiles == 0 && Errors.Count == 0;
+
+    /// <summary>Stopped by Ctrl+C; <see cref="Files"/> lists what was done before that.</summary>
+    public bool Cancelled { get; set; }
+
+    public bool Success => FailedFiles == 0 && Errors.Count == 0 && !Cancelled;
 }
 
 internal sealed record FileConversionResult(string Input, string? Output, bool Success, string? Error, IReadOnlyList<string>? Warnings = null);

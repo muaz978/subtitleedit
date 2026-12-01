@@ -14,6 +14,7 @@ using Nikse.SubtitleEdit.Features.Video.SpeechToText.Engines;
 using Nikse.SubtitleEdit.Features.Video.SpeechToText.EngineSettings;
 using Nikse.SubtitleEdit.Logic;
 using Nikse.SubtitleEdit.Logic.Config;
+using Nikse.SubtitleEdit.Logic.Download;
 using Nikse.SubtitleEdit.Logic.Media;
 using Nikse.SubtitleEdit.UiLogic.AudioToText;
 using System;
@@ -39,6 +40,7 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _adjustStart;
     [ObservableProperty] private bool _adjustEnd;
     [ObservableProperty] private bool _isolateSpeech;
+    [ObservableProperty] private int _speechIsolationModelIndex;
     [ObservableProperty] private bool _checkWithSpeechToText;
     [ObservableProperty] private bool _snapToShotChanges;
     [ObservableProperty] private bool _hasShotChanges;
@@ -64,6 +66,19 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _hasResult;
     [ObservableProperty] private AudioVisualizer? _audioVisualizerOriginal;
     [ObservableProperty] private AudioVisualizer? _audioVisualizerAligned;
+
+    private static readonly (WhisperModel Model, string DisplayName)[] IsolationModels =
+    {
+        (SpeechIsolationModel.ToWhisperModel(), SpeechIsolationModel.DisplayName),
+        (HtDemucsModel.ToWhisperModel(), HtDemucsModel.DisplayName),
+        (InworldVoiceIsolatorModel.ToWhisperModel(), InworldVoiceIsolatorModel.DisplayName),
+    };
+
+    public static IReadOnlyList<string> SpeechIsolationModelNames { get; } =
+        IsolationModels.Select(option => option.DisplayName).ToArray();
+
+    private (WhisperModel Model, string DisplayName) SelectedIsolationModel =>
+        IsolationModels[Math.Clamp(SpeechIsolationModelIndex, 0, IsolationModels.Length - 1)];
 
     public Window? Window { get; set; }
     public VideoPlayerControl? VideoPlayer { get; set; }
@@ -114,6 +129,8 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
         _adjustStart = settings.AdjustStart;
         _adjustEnd = settings.AdjustEnd;
         _isolateSpeech = settings.IsolateSpeech;
+        _speechIsolationModelIndex = Math.Max(0, Array.FindIndex(IsolationModels,
+            option => option.Model.Name == settings.SpeechIsolationModelFileName));
         _checkWithSpeechToText = settings.CheckWithSpeechToText;
         _snapToShotChanges = settings.SnapToShotChanges;
     }
@@ -359,7 +376,9 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
         RefreshEngineStatus();
     }
 
-    private async Task DownloadEngineAsync()
+    private Task DownloadEngineAsync() => DownloadEngineAsync(null);
+
+    private async Task DownloadEngineAsync(string? installedVariant)
     {
         if (Window == null)
         {
@@ -370,10 +389,45 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
             Window, viewModel =>
             {
                 viewModel.Engine = _engine;
+                if (installedVariant != null)
+                {
+                    viewModel.CrispAsrWindowsVariant = installedVariant;
+                }
+
                 viewModel.StartDownload();
             });
 
         RefreshEngineStatus();
+    }
+
+    private async Task<bool> EnsureInworldRuntimeAsync()
+    {
+        var minimumVersion = InworldVoiceIsolatorModel.MinimumRuntimeVersion;
+        var installedVersion = CrispAsrVersion.TryGet(_engine.GetExecutable());
+        if (CrispAsrVersion.IsAtLeast(installedVersion, minimumVersion))
+        {
+            return true;
+        }
+
+        var language = Se.Language.Video.AudioToText;
+        var answer = await MessageBox.Show(
+            Window!,
+            string.Format(language.UpdateXTitle, _engine.Name),
+            string.Format(language.XNeedsNewerCrispAsr, InworldVoiceIsolatorModel.DisplayName, minimumVersion, installedVersion),
+            MessageBoxButtons.YesNoCancel,
+            MessageBoxIcon.Question);
+        if (answer != MessageBoxResult.Yes)
+        {
+            return false;
+        }
+
+        var folder = _engine.GetAndCreateWhisperFolder();
+        var installedVariant = OperatingSystem.IsLinux()
+            ? DownloadHashManager.DetectCrispAsrLinuxVariant(folder) ?? "cpu"
+            : OperatingSystem.IsMacOS() ? null : DownloadHashManager.DetectCrispAsrWindowsVariant(folder);
+        await DownloadEngineAsync(installedVariant);
+        var executable = _engine.GetExecutable();
+        return File.Exists(executable) && CrispAsrVersion.IsAtLeast(CrispAsrVersion.TryGet(executable), minimumVersion);
     }
 
     /// <summary>
@@ -383,7 +437,10 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
     /// a second prompt for the next model. (#16598)
     /// </summary>
     /// <returns>False when the user declined or a download was cancelled or failed.</returns>
-    private async Task<bool> EnsureModelsAsync(ForcedAlignerOption aligner, WhisperModel? speechToTextModel)
+    private async Task<bool> EnsureModelsAsync(
+        ForcedAlignerOption aligner,
+        WhisperModel? speechToTextModel,
+        (WhisperModel Model, string DisplayName)? isolation)
     {
         var missing = new List<(WhisperModel Model, string DisplayName)>();
         var alignerModel = aligner.ToWhisperModel();
@@ -392,9 +449,9 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
             missing.Add((alignerModel, aligner.BaseDisplay));
         }
 
-        if (IsolateSpeech && !File.Exists(_engine.GetModelForCmdLine(SpeechIsolationModel.FileName)))
+        if (isolation is { } separator && !File.Exists(_engine.GetModelForCmdLine(separator.Model.Name)))
         {
-            missing.Add((SpeechIsolationModel.ToWhisperModel(), SpeechIsolationModel.DisplayName));
+            missing.Add(separator);
         }
 
         if (speechToTextModel != null && !File.Exists(_engine.GetModelForCmdLine(speechToTextModel.Name)))
@@ -486,6 +543,33 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// Transcribes the short clip files of <see cref="SpeechStartRefiner"/> with the same model
+    /// as the full pass; a failed run counts as the word not heard. No VAD: a clip is a few
+    /// seconds, and with the silence round it cut away crispasr put the words 0.4 s late.
+    /// </summary>
+    private SpeechStartRefiner.ClipTranscriber CreateClipTranscriber(string modelPath)
+    {
+        var language = string.IsNullOrEmpty(_languageCode) ? "auto" : _languageCode;
+        var transcriber = new CrispAsrWordTranscriber(_engine.GetExecutable(), _engine.BackendName, modelPath, null);
+        return async (waveFileName, cancellationToken) =>
+        {
+            try
+            {
+                return await transcriber.TranscribeAsync(waveFileName, language, null, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                Se.WriteToolsLog(exception is ForcedAlignerException e ? $"{e.Message}{Environment.NewLine}{e.Detail}" : exception.ToString(), true);
+                return null;
+            }
+        };
+    }
+
     [RelayCommand]
     private async Task Align()
     {
@@ -509,7 +593,14 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
         var speechToTextModel = CheckWithSpeechToText && _isSpeechToTextLanguage
             ? ImproveTimeCodesAligners.PickSpeechToTextModel(_engine, _languageCode, m => File.Exists(_engine.GetModelForCmdLine(m.Name)))
             : null;
-        if (!await EnsureModelsAsync(aligner, speechToTextModel))
+        (WhisperModel Model, string DisplayName)? isolation = IsolateSpeech ? SelectedIsolationModel : null;
+        if (isolation is { } selected && selected.Model.Name == InworldVoiceIsolatorModel.FileName &&
+            !await EnsureInworldRuntimeAsync())
+        {
+            return;
+        }
+
+        if (!await EnsureModelsAsync(aligner, speechToTextModel, isolation))
         {
             return;
         }
@@ -541,13 +632,12 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            if (IsolateSpeech)
+            if (isolation is { } separator)
             {
-                // Indeterminate until the separator's first chunk line arrives - the GPU path
-                // prints none, and is quick.
+                // Indeterminate until the separator reports progress.
                 StatusText = l.IsolatingSpeech;
                 IsProgressIndeterminate = true;
-                var speechFileName = await IsolateSpeechAsync(audioFileName, workFolder, cancellationToken);
+                var speechFileName = await IsolateSpeechAsync(separator.Model.Name, audioFileName, workFolder, cancellationToken);
                 IsProgressIndeterminate = false;
                 if (speechFileName != null)
                 {
@@ -621,8 +711,20 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
 
             using var audio = new FfmpegWindowAudioSource(GetFfmpegPath(), audioFileName, totalSeconds, workFolder);
             var runner = new CrispAsrAlignOnlyRunner(_engine.GetExecutable(), modelPath, Se.WriteToolsLog);
+            var startRefiner = heardWords != null && speechToTextModelPath != null
+                ? new SpeechStartRefiner.Context(
+                    audioFileName,
+                    workFolder,
+                    CreateClipTranscriber(speechToTextModelPath),
+                    Math.Clamp(Environment.ProcessorCount / 3, 1, 4),
+                    new Progress<(int Done, int Total)>(p =>
+                    {
+                        ProgressValue = p.Total == 0 ? 100 : p.Done * 100.0 / p.Total;
+                        StatusText = string.Format(l.FineTuningStartsXOfY, Math.Min(p.Done + 1, p.Total), p.Total);
+                    }))
+                : null;
             var results = (await Task.Run(
-                () => new SubtitleRetimer(runner, audio, options).RetimeAsync(syncedLines, progress, cancellationToken, heardWords),
+                () => new SubtitleRetimer(runner, audio, options).RetimeAsync(syncedLines, progress, cancellationToken, heardWords, startRefiner),
                 cancellationToken)).ToArray();
             if (sync != null)
             {
@@ -1165,16 +1267,32 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
     /// hands back the speech as 16 kHz mono - or null when that did not work out, in which case
     /// the caller aligns against the audio it already has.
     /// </summary>
-    private async Task<string?> IsolateSpeechAsync(string audioFileName, string workFolder, CancellationToken cancellationToken)
+    private async Task<string?> IsolateSpeechAsync(
+        string modelFileName, string audioFileName, string workFolder, CancellationToken cancellationToken)
     {
         var executable = _engine.GetExecutable();
+        var isInworld = modelFileName == InworldVoiceIsolatorModel.FileName;
+        var stem = isInworld ? InworldVoiceIsolatorModel.SpeechStem : SpeechIsolationModel.SpeechStem;
         var arguments = SpeechIsolationModel.BuildSeparateArguments(
-            _engine.GetModelForCmdLine(SpeechIsolationModel.FileName), audioFileName, workFolder);
+            _engine.GetModelForCmdLine(modelFileName), audioFileName, workFolder, stem);
+        if (isInworld)
+        {
+            // CrispASR 0.8.55 qualifies this backend on CPU.
+            arguments += " --no-gpu";
+        }
+
         Se.WriteToolsLog($"{executable} {arguments}");
 
         // The separator's per-chunk lines are its only progress (#15176); the audio's length
         // says how many chunks there will be.
-        var progress = new SpeechIsolationProgress(SpeechIsolationProgress.GetChunkCountFromWaveFile(audioFileName));
+        var chunkCount = modelFileName switch
+        {
+            InworldVoiceIsolatorModel.FileName => 0, // No per-chunk progress in the default output.
+            HtDemucsModel.FileName => SpeechIsolationProgress.GetChunkCountFromWaveFile(
+                audioFileName, HtDemucsModel.ChunkSamples, HtDemucsModel.StrideSamples),
+            _ => SpeechIsolationProgress.GetChunkCountFromWaveFile(audioFileName),
+        };
+        var progress = new SpeechIsolationProgress(chunkCount);
         var (exitCode, output) = await RunProcessAsync(executable, arguments, cancellationToken, Path.GetDirectoryName(executable), line =>
         {
             if (progress.TryUpdate(line) && progress.Percent is { } percent)
@@ -1187,7 +1305,7 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
                 });
             }
         });
-        var stemFileName = SpeechIsolationModel.GetSpeechStemFileName(audioFileName, workFolder);
+        var stemFileName = SpeechIsolationModel.GetStemFileName(audioFileName, workFolder, stem);
         if (exitCode != 0 || !File.Exists(stemFileName))
         {
             Se.WriteToolsLog($"Speech isolation failed with exit code {exitCode}:{Environment.NewLine}{output}");
@@ -1221,8 +1339,7 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
         var downmix = "-hide_banner -nostats -loglevel error " + SpeechIsolationModel.BuildDownmixArguments(stemFileName, speechFileName);
         (exitCode, output) = await RunProcessAsync(GetFfmpegPath(), downmix, cancellationToken);
 
-        // The stem is 44.1 kHz stereo - over a gigabyte for a feature film - so it goes at once
-        // rather than with the work folder at the end.
+        // The native-resolution stem can be large, so delete it as soon as the downmix finishes.
         try
         {
             File.Delete(stemFileName);
@@ -1343,6 +1460,7 @@ public partial class ImproveTimeCodesViewModel : ObservableObject, IDisposable
         settings.AdjustStart = AdjustStart;
         settings.AdjustEnd = AdjustEnd;
         settings.IsolateSpeech = IsolateSpeech;
+        settings.SpeechIsolationModelFileName = SelectedIsolationModel.Model.Name;
         settings.CheckWithSpeechToText = CheckWithSpeechToText;
         settings.SnapToShotChanges = SnapToShotChanges;
     }

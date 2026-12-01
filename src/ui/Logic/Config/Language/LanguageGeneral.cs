@@ -212,6 +212,7 @@ public class LanguageGeneral
     public string Duration { get; set; }
     public string DurationMinutes { get; set; }
     public string Edit { get; set; }
+    public string EditSubtitle { get; set; }
     public string EditDotDotDot { get; set; }
     public string Editing { get; set; }
     public string Effect { get; set; }
@@ -399,6 +400,7 @@ public class LanguageGeneral
     public string NoSubtitleLoaded { get; set; }
     public string NoSubtitlesFound { get; set; }
     public string NoSymbolLines { get; set; }
+    public string NoActorsFound { get; set; }
     public string NoVideoLoaded { get; set; }
     public string None { get; set; }
     public string NormalCasing { get; set; }
@@ -446,6 +448,7 @@ public class LanguageGeneral
     public string ParsingXDotDotDot { get; set; }
     public string Paste { get; set; }
     public string PasteNewSelection { get; set; }
+    public string PasteAndAutoBreak { get; set; }
     public string Pause { get; set; }
     public string Percent { get; set; }
     public string PickLayer { get; set; }
@@ -524,6 +527,7 @@ public class LanguageGeneral
     public string RemoveTextForHearingImpaired { get; set; }
     public string RemoveUnderline { get; set; }
     public string Rename { get; set; }
+    public string RenameActors { get; set; }
     public string Replace { get; set; }
     public string ReplaceLine { get; set; } = string.Empty;
     public string ReplaceWith { get; set; }
@@ -559,6 +563,7 @@ public class LanguageGeneral
     public string NoMatches { get; set; }
     public string Seconds { get; set; }
     public string SelectAll { get; set; }
+    public string Selected { get; set; }
     public string SelectFilesToConvert { get; set; }
     public string SelectForcedLines { get; set; }
     public string SelectNone { get; set; }
@@ -976,6 +981,7 @@ public class LanguageGeneral
     public string VulkanDriverRequiredContinue { get; set; }
     public string CrispAsrCudaBuild { get; set; }
     public string CrispAsrCudaBuildInfo { get; set; }
+    public string CrispAsrCudaBuildInfoLinux { get; set; }
     public string GpuDetectedX { get; set; }
     public string GpuNoneDetected { get; set; }
     public string GpuRecommendedBuildX { get; set; }
@@ -1042,6 +1048,7 @@ public class LanguageGeneral
         VulkanDriverRequiredContinue = "The Vulkan build needs a Vulkan-capable GPU driver.\n\nWithout it audio.cpp cannot start at all. Pick the CPU build instead if you are unsure.\n\nContinue with Vulkan download?";
         CrispAsrCudaBuild = "CrispASR CUDA build";
         CrispAsrCudaBuildInfo = "CUDA 12 works with most current NVIDIA drivers.\n\nPick CUDA 13 only if your driver stack is built for CUDA 13.";
+        CrispAsrCudaBuildInfoLinux = "On Linux the CUDA runtime is not included: install the CUDA toolkit (libcudart, libcublas) with the same major version as the build you pick.";
         GpuDetectedX = "Detected: {0}";
         GpuNoneDetected = "No GPU with a usable driver was detected.";
         GpuRecommendedBuildX = "Recommended for this computer: {0}";
@@ -1266,6 +1273,7 @@ public class LanguageGeneral
         Duration = "Duration";
         DurationMinutes = "Duration in minutes";
         Edit = "Edit";
+        EditSubtitle = "Edit subtitle";
         EditDotDotDot = "Edit...";
         Editing = "Editing";
         Effect = "Effect";
@@ -1453,6 +1461,7 @@ public class LanguageGeneral
         NoSubtitleLoaded = "No subtitle loaded";
         NoSubtitlesFound = "No subtitles found!";
         NoSymbolLines = "#Lines";
+        NoActorsFound = "No actors found";
         NoVideoLoaded = "No video loaded";
         None = "None";
         NormalCasing = "Normal casing";
@@ -1500,6 +1509,7 @@ public class LanguageGeneral
         ParsingXDotDotDot = "Parsing {0}...";
         Paste = "Paste";
         PasteNewSelection = "Paste clipboard text to new selection";
+        PasteAndAutoBreak = "Paste and auto-break";
         Pause = "Pause";
         Percent = "Percent";
         PickLayer = "Set layer";
@@ -1578,6 +1588,7 @@ public class LanguageGeneral
         RemoveTextForHearingImpaired = "Remove text for hearing impaired";
         RemoveUnderline = "Remove underline";
         Rename = "Rename";
+        RenameActors = "Rename actors";
         Replace = "Replace";
         ReplaceLine = "Replace line";
         ReplaceWith = "Replace with";
@@ -1613,6 +1624,7 @@ public class LanguageGeneral
         NoMatches = "No matches";
         Seconds = "Seconds";
         SelectAll = "Select all";
+        Selected = "Selected";
         SelectFilesToConvert = "Select files to convert";
         SelectForcedLines = "Select forced lines";
         SelectNone = "Select none";

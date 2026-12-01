@@ -58,6 +58,11 @@ public static partial class InitListViewAndEditBox
     {
         mainPage.DataContext = vm;
 
+        // The widths were only stored on exit, so every rebuild (Options/OK, layout switch,
+        // re-dock) restored the widths of the last session and dropped the ones the user had
+        // dragged since (#17217). Carry the outgoing grid's widths over to the new one.
+        SaveSubtitleGridColumnWidths(vm.SubtitleGridColumnManager);
+
         // Unhook events from the old SubtitleGrid if it exists
         if (vm.SubtitleGrid != null)
         {
@@ -82,12 +87,28 @@ public static partial class InitListViewAndEditBox
 
         vm.SubtitleGridAlternatingRowBrush = null;
 
+        // A layout with its own (detached) text box keeps it where the layout puts it; the
+        // position setting only moves a text box docked with the grid.
+        var editBoxPosition = detachedEditBox ? SubtitleEditBoxPosition.Below : SubtitleEditBoxPositionDisplay.FromSettings();
+        var gridRowIndex = editBoxPosition == SubtitleEditBoxPosition.Above ? 1 : 0;
+        var editRowIndex = editBoxPosition == SubtitleEditBoxPosition.Above ? 0 : 1;
+
         var mainGrid = new Grid();
-        mainGrid.RowDefinitions.Add(new RowDefinition(GridLength.Star) { MinHeight = SubtitleGridMinimumHeight });
-        if (!detachedEditBox)
+        var subtitleGridRow = new RowDefinition(GridLength.Star) { MinHeight = SubtitleGridMinimumHeight };
+        if (detachedEditBox || editBoxPosition == SubtitleEditBoxPosition.Inline)
+        {
+            mainGrid.RowDefinitions.Add(subtitleGridRow);
+        }
+        else if (editBoxPosition == SubtitleEditBoxPosition.Above)
+        {
+            mainGrid.RowDefinitions.Add(MakeEditSectionRow(vm));
+            mainGrid.RowDefinitions.Add(subtitleGridRow);
+        }
+        else
         {
             // GridSplitter constrains the row definition, so include editGrid's outer
             // margin to preserve the text box's 92 px minimum at the drag limit.
+            mainGrid.RowDefinitions.Add(subtitleGridRow);
             mainGrid.RowDefinitions.Add(MakeEditSectionRow(vm));
         }
 
@@ -108,6 +129,9 @@ public static partial class InitListViewAndEditBox
         // startup focus target and that deactivation fallback, so it must be able to hold focus
         // even with no rows - like an empty list view on Windows.
         subtitleGrid.Focusable = true;
+
+        // Without a name a screen reader announced the main grid as a bare "list" (#12087).
+        AutomationProperties.SetName(subtitleGrid, Se.Language.General.Subtitles);
 
         subtitleGrid.Height = double.NaN;
         subtitleGrid.Margin = new Thickness(Se.Settings.Appearance.GridCompactMode ? 0 : 2);
@@ -270,11 +294,7 @@ public static partial class InitListViewAndEditBox
             HeaderTheme = UiUtil.TableViewColumnHeaderTheme,
             CellTemplate = new FuncDataTemplate<SubtitleLineViewModel>((value, nameScope) =>
             {
-                var border = new Border
-                {
-                    Padding = new Thickness(4, 2),
-                    [!Border.BackgroundProperty] = MakeErrorCellBackgroundBinding(nameof(SubtitleLineViewModel.StartTimeBackgroundBrush)),
-                };
+                var border = MakeErrorCell(nameof(SubtitleLineViewModel.StartTimeBackgroundBrush), SubtitleGridErrorCell.StartTime);
                 var textBlock = new TextBlock
                 {
                     VerticalAlignment = VerticalAlignment.Center,
@@ -301,11 +321,7 @@ public static partial class InitListViewAndEditBox
             HeaderTheme = UiUtil.TableViewColumnHeaderTheme,
             CellTemplate = new FuncDataTemplate<SubtitleLineViewModel>((value, nameScope) =>
             {
-                var border = new Border
-                {
-                    Padding = new Thickness(4, 2),
-                    [!Border.BackgroundProperty] = MakeErrorCellBackgroundBinding(nameof(SubtitleLineViewModel.EndTimeBackgroundBrush)),
-                };
+                var border = MakeErrorCell(nameof(SubtitleLineViewModel.EndTimeBackgroundBrush), SubtitleGridErrorCell.EndTime);
                 var textBlock = new TextBlock
                 {
                     VerticalAlignment = VerticalAlignment.Center,
@@ -334,11 +350,7 @@ public static partial class InitListViewAndEditBox
             HeaderTheme = UiUtil.TableViewColumnHeaderTheme,
             CellTemplate = new FuncDataTemplate<SubtitleLineViewModel>((value, nameScope) =>
             {
-                var border = new Border
-                {
-                    Padding = new Thickness(4, 2),
-                    [!Border.BackgroundProperty] = MakeErrorCellBackgroundBinding(nameof(SubtitleLineViewModel.DurationBackgroundBrush))
-                };
+                var border = MakeErrorCell(nameof(SubtitleLineViewModel.DurationBackgroundBrush), SubtitleGridErrorCell.Duration);
 
                 var textBlock = new TextBlock
                 {
@@ -472,7 +484,7 @@ public static partial class InitListViewAndEditBox
             },
         });
 
-        columnManager.Add(new SeTableViewColumn
+        var textColumn = new SeTableViewColumn
         {
             Header = Se.Language.General.Text,
             Tag = SubtitleGridColumnKeys.Text,
@@ -482,11 +494,7 @@ public static partial class InitListViewAndEditBox
             HeaderTheme = UiUtil.TableViewColumnHeaderTheme,
             CellTemplate = new FuncDataTemplate<SubtitleLineViewModel>((value, nameScope) =>
             {
-                var border = new Border
-                {
-                    Padding = new Thickness(4, 2),
-                    [!Border.BackgroundProperty] = MakeErrorCellBackgroundBinding(nameof(SubtitleLineViewModel.TextBackgroundBrush))
-                };
+                var border = MakeErrorCell(nameof(SubtitleLineViewModel.TextBackgroundBrush), SubtitleGridErrorCell.Text);
 
                 var textBlock = new TextBlock
                 {
@@ -519,7 +527,8 @@ public static partial class InitListViewAndEditBox
                 border.Child = textBlock;
                 return border;
             })
-        });
+        };
+        columnManager.Add(textColumn);
 
         var originalColumn = new SeTableViewColumn
         {
@@ -618,11 +627,7 @@ public static partial class InitListViewAndEditBox
             HeaderTheme = UiUtil.TableViewColumnHeaderTheme,
             CellTemplate = new FuncDataTemplate<SubtitleLineViewModel>((value, nameScope) =>
             {
-                var border = new Border
-                {
-                    Padding = new Thickness(4, 2),
-                    [!Border.BackgroundProperty] = MakeErrorCellBackgroundBinding(nameof(SubtitleLineViewModel.GapBackgroundBrush)),
-                };
+                var border = MakeErrorCell(nameof(SubtitleLineViewModel.GapBackgroundBrush), SubtitleGridErrorCell.Gap);
 
                 var textBlock = new TextBlock
                 {
@@ -701,11 +706,7 @@ public static partial class InitListViewAndEditBox
             HeaderTheme = UiUtil.TableViewColumnHeaderTheme,
             CellTemplate = new FuncDataTemplate<SubtitleLineViewModel>((value, nameScope) =>
             {
-                var border = new Border
-                {
-                    Padding = new Thickness(4, 2),
-                    [!Border.BackgroundProperty] = MakeErrorCellBackgroundBinding(nameof(SubtitleLineViewModel.CpsBackgroundBrush))
-                };
+                var border = MakeErrorCell(nameof(SubtitleLineViewModel.CpsBackgroundBrush), SubtitleGridErrorCell.Cps);
 
                 var textBlock = new TextBlock
                 {
@@ -734,11 +735,7 @@ public static partial class InitListViewAndEditBox
             HeaderTheme = UiUtil.TableViewColumnHeaderTheme,
             CellTemplate = new FuncDataTemplate<SubtitleLineViewModel>((value, nameScope) =>
             {
-                var border = new Border
-                {
-                    Padding = new Thickness(4, 2),
-                    [!Border.BackgroundProperty] = MakeErrorCellBackgroundBinding(nameof(SubtitleLineViewModel.WpmBackgroundBrush))
-                };
+                var border = MakeErrorCell(nameof(SubtitleLineViewModel.WpmBackgroundBrush), SubtitleGridErrorCell.Wpm);
 
                 var textBlock = new TextBlock
                 {
@@ -826,7 +823,7 @@ public static partial class InitListViewAndEditBox
             Source = vm,
         };
 
-        Grid.SetRow(dropHost, 0);
+        Grid.SetRow(dropHost, gridRowIndex);
         mainGrid.Children.Add(dropHost);
 
         // Create a Flyout for the DataGrid
@@ -1698,6 +1695,9 @@ public static partial class InitListViewAndEditBox
             RowDefinitions = new RowDefinitions("*")
         };
 
+        // A named region for the current line's times, text and buttons (#12087).
+        editGrid.WithAccessibleGroup(Se.Language.General.EditSubtitle);
+
         // Left panel for time controls
         var timeControlsPanel = new StackPanel
         {
@@ -2031,6 +2031,11 @@ public static partial class InitListViewAndEditBox
         pasteMenuItem.Command = vm.TextBoxPasteCommand;
         flyoutTextBox.Items.Add(pasteMenuItem);
 
+        // Paste text copied from a PDF without its line breaks, then auto-break (#17137).
+        var pasteAndAutoBreakMenuItem = new MenuItem { Header = Se.Language.General.PasteAndAutoBreak };
+        pasteAndAutoBreakMenuItem.Command = vm.TextBoxPasteAndAutoBreakCommand;
+        flyoutTextBox.Items.Add(pasteAndAutoBreakMenuItem);
+
         flyoutTextBox.Items.Add(new Separator());
 
         // Keep the SE4 order here: "at cursor/video position" first, then "at cursor position".
@@ -2346,9 +2351,18 @@ public static partial class InitListViewAndEditBox
         editGrid.Children.Add(textEditGrid);
 
         editSection = editGrid;
-        if (!detachedEditBox)
+        if (!detachedEditBox && editBoxPosition == SubtitleEditBoxPosition.Inline)
         {
-            Grid.SetRow(editGrid, 1);
+            // Inline editing (prototype): no docked edit section. The text boxes are lifted out
+            // of the (unparented) edit section and floated over the Text / Original text cells
+            // of the selected row.
+            textEditGrid.Children.Remove(textEditor);
+            textEditGrid.Children.Remove(textBoxOriginal);
+            AttachInlineTextEditor(vm, mainGrid, subtitleGrid, textEditor, textBoxOriginal);
+        }
+        else if (!detachedEditBox)
+        {
+            Grid.SetRow(editGrid, editRowIndex);
             mainGrid.Children.Add(editGrid);
 
             // GridSplitter overlaying the boundary between the subtitle grid (row 0) and the
@@ -2358,26 +2372,68 @@ public static partial class InitListViewAndEditBox
             // VerticalAlignment.Top it resizes the row above (grid, Star) and its own row
             // (edit box, Auto -> becomes Pixel once the user drags). The negative top margin
             // centers the 4 px strip on the boundary.
+            // With the text box above the grid the splitter sits on the edit row's bottom edge.
+            var above = editBoxPosition == SubtitleEditBoxPosition.Above;
             var editBoxSplitter = new GridSplitter
             {
                 Height = UiUtil.SplitterWidthOrHeight,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, -UiUtil.SplitterWidthOrHeight / 2.0, 0, 0)
+                VerticalAlignment = above ? VerticalAlignment.Bottom : VerticalAlignment.Top,
+                Margin = above
+                    ? new Thickness(0, 0, 0, -UiUtil.SplitterWidthOrHeight / 2.0)
+                    : new Thickness(0, -UiUtil.SplitterWidthOrHeight / 2.0, 0, 0)
             };
-            Grid.SetRow(editBoxSplitter, 1);
+            Grid.SetRow(editBoxSplitter, editRowIndex);
             mainGrid.Children.Add(editBoxSplitter);
 
-            TrackEditSectionMinimumHeight(mainGrid, textEditGrid);
+            TrackEditSectionMinimumHeight(mainGrid.RowDefinitions[editRowIndex], textEditGrid);
         }
 
 
-        textEditGrid.ColumnDefinitions[1].Bind(ColumnDefinition.WidthProperty, new Binding(nameof(vm.ShowColumnOriginalText))
+        var originalEditColumn = textEditGrid.ColumnDefinitions[1];
+        originalEditColumn.Bind(ColumnDefinition.WidthProperty, new Binding(nameof(vm.ShowColumnOriginalText))
         {
             Mode = BindingMode.OneWay,
             Source = vm,
             Converter = booleanToGridLengthConverter
         });
+
+        if (detachedEditBox || editBoxPosition != SubtitleEditBoxPosition.Inline)
+        {
+            void SyncEditorOrder()
+            {
+                var columns = columnManager.Columns;
+                var originalFirst = columns.TakeWhile(column => column != textColumn).Contains(originalColumn);
+                var isMirrored = MainHelpers.RightToLeftHelper.IsTextEditGridMirrored(textEditGrid);
+                var firstEditorColumn = isMirrored ? 1 : 0;
+                var originalOnLeft = originalFirst != isMirrored;
+                var originalIndex = originalOnLeft ? firstEditorColumn : firstEditorColumn + 1;
+                var previousOriginalIndex = Grid.GetColumn(textBoxOriginal);
+                if (previousOriginalIndex == originalIndex)
+                {
+                    return;
+                }
+
+                // Move the definition with its visibility binding. Spanning controls such as
+                // the QC chips still cover both editors and keep their original placement.
+                textEditGrid.ColumnDefinitions.RemoveAt(previousOriginalIndex);
+                textEditGrid.ColumnDefinitions.Insert(originalIndex, originalEditColumn);
+                foreach (var child in textEditGrid.Children)
+                {
+                    var column = Grid.GetColumn(child);
+                    if (Grid.GetColumnSpan(child) == 1 && (column == originalIndex || column == previousOriginalIndex))
+                    {
+                        Grid.SetColumn(child, column == originalIndex ? previousOriginalIndex : originalIndex);
+                    }
+                }
+
+                textLabelOriginal.Margin = originalOnLeft ? new Thickness(0, 0, 3, 0) : new Thickness(3, 0, 0, 0);
+                textBoxOriginal.Margin = originalOnLeft ? new Thickness(0, 0, 2, 0) : new Thickness(2, 0, 0, 0);
+            }
+
+            SyncEditorOrder();
+            columnManager.OrderChanged += SyncEditorOrder;
+        }
 
         return mainGrid;
     }
@@ -2406,12 +2462,45 @@ public static partial class InitListViewAndEditBox
         hostGrid.Children.Add(editBoxSplitter);
 
         var textEditGrid = editSection.Children.OfType<Grid>().First(g => g.Name == "SubtitleTextEditGrid");
-        TrackEditSectionMinimumHeight(hostGrid, textEditGrid);
+        TrackEditSectionMinimumHeight(hostGrid.RowDefinitions[1], textEditGrid);
     }
 
     // Background for a grid cell tinted with the error color. The row's IsSelected goes along
     // so a selected row can show a stronger red - the faint default tint turns gray on top of
     // the selection color, hiding the error on the very line being fixed.
+    /// <summary>
+    /// A cell border tinted by <paramref name="brushProperty"/> that, on hover, explains why it is
+    /// tinted (#17188). The text is built only when the tooltip is about to open - never per row
+    /// bind - and the tooltip is cancelled for clean cells or when the setting is off.
+    /// </summary>
+    internal static Border MakeErrorCell(string brushProperty, SubtitleGridErrorCell cell)
+    {
+        var border = new Border
+        {
+            Padding = new Thickness(4, 2),
+            [!Border.BackgroundProperty] = MakeErrorCellBackgroundBinding(brushProperty),
+        };
+
+        // A non-null placeholder, or the tooltip service never raises the opening event.
+        ToolTip.SetTip(border, string.Empty);
+        ToolTip.AddToolTipOpeningHandler(border, (_, e) =>
+        {
+            var details = Se.Settings.General.ShowErrorDetailsOnHover && border.DataContext is SubtitleLineViewModel line
+                ? line.GetCellErrorDetails(cell)
+                : string.Empty;
+
+            if (details.Length == 0)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            ToolTip.SetTip(border, details);
+        });
+
+        return border;
+    }
+
     private static MultiBinding MakeErrorCellBackgroundBinding(string brushProperty)
     {
         return new MultiBinding
@@ -2448,11 +2537,7 @@ public static partial class InitListViewAndEditBox
             HeaderTheme = UiUtil.TableViewColumnHeaderTheme,
             CellTemplate = new FuncDataTemplate<SubtitleLineViewModel>((value, nameScope) =>
             {
-                var border = new Border
-                {
-                    Padding = new Thickness(4, 2),
-                    [!Border.BackgroundProperty] = MakeErrorCellBackgroundBinding(brushProperty),
-                };
+                var border = MakeErrorCell(brushProperty, brushProperty == nameof(SubtitleLineViewModel.ShotInBackgroundBrush) ? SubtitleGridErrorCell.ShotIn : SubtitleGridErrorCell.ShotOut);
 
                 border.Child = new TextBlock
                 {
@@ -2563,7 +2648,7 @@ public static partial class InitListViewAndEditBox
     {
         vm.EditTextBox.ContentControl.RemoveControlFromParent();
 
-        var textBox = MakeSubtitleTextBox();
+        var textBox = MakeSubtitleTextBox(vm.GetDetectedLanguageCode);
         textBox[!TextBox.TextProperty] = new Binding(nameof(vm.SelectedSubtitle) + "." + nameof(SubtitleLineViewModel.Text))
         {
             Mode = BindingMode.TwoWay
@@ -2912,7 +2997,7 @@ public static partial class InitListViewAndEditBox
     /// than its DesiredSize, which is clamped to the space the row offered.
     /// </para>
     /// </summary>
-    private static void TrackEditSectionMinimumHeight(Grid mainGrid, Grid textEditGrid)
+    private static void TrackEditSectionMinimumHeight(RowDefinition row, Grid textEditGrid)
     {
         var timeControlsPanel = (textEditGrid.Parent as Grid)?.Children
             .OfType<StackPanel>()
@@ -2939,8 +3024,6 @@ public static partial class InitListViewAndEditBox
             {
                 needed = timeControlsNeeded;
             }
-
-            var row = mainGrid.RowDefinitions[1];
 
             // Only react to a real change - assigning MinHeight re-triggers layout, so an
             // unconditional write here would spin.
@@ -2990,7 +3073,7 @@ public static partial class InitListViewAndEditBox
         return bottom + timeControlsPanel.Margin.Top + timeControlsPanel.Margin.Bottom + EditGridMargin * 2;
     }
 
-    private static TextBox MakeSubtitleTextBox()
+    private static TextBox MakeSubtitleTextBox(Func<string> getLanguageCode)
     {
         var appearance = Se.Settings.Appearance;
 
@@ -3014,8 +3097,9 @@ public static partial class InitListViewAndEditBox
         ScrollViewer.SetAllowAutoHide(textBox, false);
 
         // Pasted text goes straight into the paragraph via the two-way binding, so its line
-        // breaks must be SE's own - see TextBoxPasteNormalizer (#13591).
-        TextBoxPasteNormalizer.NormalizeLineBreaksOnPaste(textBox);
+        // breaks must be SE's own - see TextBoxPasteNormalizer (#13591). Text wrapped by its
+        // source (a PDF) is joined and auto-broken again (#17137).
+        TextBoxPasteNormalizer.NormalizeLineBreaksOnPaste(textBox, getLanguageCode);
 
         // Drag a selection out of one edit box and drop it into the other, or move it within
         // the same box - as SE4's edit boxes allowed (#14534).
@@ -3040,7 +3124,8 @@ public static partial class InitListViewAndEditBox
 
     private static Avalonia.Controls.Control MakeTextBoxOriginal(MainViewModel vm)
     {
-        var textBox = MakeSubtitleTextBox();
+        // The original is in its own language - auto-break pasted text with that one (#17137).
+        var textBox = MakeSubtitleTextBox(vm.GetOriginalLanguageCode);
         textBox[!TextBox.TextProperty] = new Binding(nameof(vm.SelectedSubtitle) + "." + nameof(SubtitleLineViewModel.OriginalText))
         {
             Mode = BindingMode.TwoWay

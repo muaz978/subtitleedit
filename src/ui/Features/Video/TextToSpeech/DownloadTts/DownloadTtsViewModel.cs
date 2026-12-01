@@ -15,7 +15,6 @@ using Nikse.SubtitleEdit.Logic.Download;
 using Nikse.SubtitleEdit.UiLogic;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -29,12 +28,7 @@ namespace Nikse.SubtitleEdit.Features.Video.TextToSpeech.DownloadTts;
 
 public partial class DownloadTtsViewModel : ObservableObject
 {
-    internal static IReadOnlyList<(string SourceFilePattern, string LinkFileName)> PiperLinuxSymbolicLinks { get; } =
-        new[]
-        {
-            ("libpiper_phonemize.so.1.*", "libpiper_phonemize.so.1"),
-            ("libespeak-ng.so.1.*", "libespeak-ng.so.1"),
-        };
+    private static readonly object PiperInstallLock = new();
 
     public Window? Window { get; set; }
     public bool OkPressed { get; private set; }
@@ -72,6 +66,7 @@ public partial class DownloadTtsViewModel : ObservableObject
     private Task? _downloadTaskMossTtsCrispAsrModels;
     private Task? _downloadTaskMossTtsCrispAsrVoices;
     private Task? _downloadTaskOmniVoiceCrispAsrModels;
+    private Task? _downloadTaskIrodoriTtsModels;
     private Task? _downloadTaskZonosTtsCrispAsrModels;
     private Task? _downloadTaskSupertonicCrispAsrModels;
     private Task? _downloadTaskOmniVoice;
@@ -126,6 +121,7 @@ public partial class DownloadTtsViewModel : ObservableObject
     private readonly IVoxCPM2CrispAsrDownloadService _voxCPM2CrispAsrDownloadService;
     private readonly IMossTtsCrispAsrDownloadService _mossTtsCrispAsrDownloadService;
     private readonly IOmniVoiceCrispAsrDownloadService _omniVoiceCrispAsrDownloadService;
+    private readonly IIrodoriTtsCrispAsrDownloadService _irodoriDownloadService;
     private readonly IZonosTtsCrispAsrDownloadService _zonosTtsCrispAsrDownloadService;
     private readonly ISupertonicCrispAsrDownloadService _supertonicCrispAsrDownloadService;
     private readonly IOmniVoiceDownloadService _omniVoiceDownloadService;
@@ -174,6 +170,7 @@ public partial class DownloadTtsViewModel : ObservableObject
         IVoxCPM2CrispAsrDownloadService voxCPM2CrispAsrDownloadService,
         IMossTtsCrispAsrDownloadService mossTtsCrispAsrDownloadService,
         IOmniVoiceCrispAsrDownloadService omniVoiceCrispAsrDownloadService,
+        IIrodoriTtsCrispAsrDownloadService irodoriDownloadService,
         IZonosTtsCrispAsrDownloadService zonosTtsCrispAsrDownloadService,
         ISupertonicCrispAsrDownloadService supertonicCrispAsrDownloadService,
         IOmniVoiceDownloadService omniVoiceDownloadService)
@@ -207,6 +204,7 @@ public partial class DownloadTtsViewModel : ObservableObject
         _voxCPM2CrispAsrDownloadService = voxCPM2CrispAsrDownloadService;
         _mossTtsCrispAsrDownloadService = mossTtsCrispAsrDownloadService;
         _omniVoiceCrispAsrDownloadService = omniVoiceCrispAsrDownloadService;
+        _irodoriDownloadService = irodoriDownloadService;
         _zonosTtsCrispAsrDownloadService = zonosTtsCrispAsrDownloadService;
         _supertonicCrispAsrDownloadService = supertonicCrispAsrDownloadService;
         _omniVoiceDownloadService = omniVoiceDownloadService;
@@ -273,14 +271,13 @@ public partial class DownloadTtsViewModel : ObservableObject
                     return;
                 }
 
-                var folder = Piper.GetSetPiperFolder();
-
                 try
                 {
-                    _downloadStream.Position = 0;
-                    _zipUnpacker.UnpackZipStream(_downloadStream, folder, "piper", false, new List<string>(), null);
-                    WriteInstalledHashSidecar(folder, _downloadStream, DownloadHashManager.ResolvePiperKey());
-                    _downloadStream.Dispose();
+                    using (_downloadStream)
+                    {
+                        _downloadStream.Position = 0;
+                        InstallPiper(_zipUnpacker, _downloadStream, Piper.GetSetPiperFolder());
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -288,23 +285,6 @@ public partial class DownloadTtsViewModel : ObservableObject
                     Error = ex.Message;
                     Se.LogError(ex);
                     return;
-                }
-
-                var path = Piper.GetPiperExecutableFileName();
-                if (OperatingSystem.IsLinux())
-                {
-                    if (File.Exists(path))
-                    {
-                        LinuxHelper.MakeExecutable(path);
-                        FixSymbolicLink(path);
-                    }
-                }
-                else if (OperatingSystem.IsMacOS())
-                {
-                    if (File.Exists(path))
-                    {
-                        MacHelper.MakeExecutable(path);
-                    }
                 }
 
                 OkPressed = true;
@@ -1690,6 +1670,19 @@ public partial class DownloadTtsViewModel : ObservableObject
                 Close();
             }
 
+            if (_downloadTaskIrodoriTtsModels is { IsCompletedSuccessfully: true })
+            {
+                _timer.Stop();
+                OkPressed = true;
+                Close();
+            }
+            else if (_downloadTaskIrodoriTtsModels is { IsFaulted: true } failedIrodoriDownload)
+            {
+                _timer.Stop();
+                ProgressText = Se.Language.General.DownloadFailed;
+                Error = failedIrodoriDownload.Exception?.GetBaseException().Message ?? Se.Language.General.UnknownError;
+            }
+
             if (_downloadTaskZonosTtsCrispAsrModels is { IsCompletedSuccessfully: true })
             {
                 _timer.Stop();
@@ -2395,82 +2388,59 @@ public partial class DownloadTtsViewModel : ObservableObject
         }
     }
 
-    private static void FixSymbolicLink(string path)
+    internal static void InstallPiper(IZipUnpacker unpacker, Stream archive, string folder)
     {
-        var folder = Path.GetDirectoryName(path);
-        if (string.IsNullOrEmpty(folder))
-        {
-            Se.LogError("FixSymbolicLink: Failed to get folder from path: " + path);
-            return;
-        }
-
-        foreach (var link in PiperLinuxSymbolicLinks)
-        {
-            var sourcePath = FindSymbolicLinkSource(folder, link.SourceFilePattern);
-            if (sourcePath == null)
-            {
-                Se.LogError("Source library file not found: " + Path.Combine(folder, link.SourceFilePattern));
-                continue;
-            }
-
-            var linkPath = Path.Combine(folder, link.LinkFileName);
-            CreateSymbolicLink(sourcePath, linkPath);
-        }
-    }
-
-    internal static string? FindSymbolicLinkSource(string folder, string sourceFilePattern)
-    {
-        return Directory
-            .GetFiles(folder, sourceFilePattern)
-            .OrderByDescending(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
-    }
-
-    private static void CreateSymbolicLink(string sourcePath, string linkPath)
-    {
+        // Keep the engine and its native libraries together. The voice files stay in the parent.
+        var staging = Path.Combine(folder, Guid.NewGuid().ToString("N"));
         try
         {
-            var processStartInfo = CreateSymbolicLinkProcessStartInfo(sourcePath, linkPath);
-            using var process = Process.Start(processStartInfo);
-
-            if (process == null)
+            unpacker.UnpackZipStream(archive, staging, "piper", false, new List<string>(), null);
+            var stagedEngine = Path.Combine(staging, Piper.EngineFolderName);
+            var executable = Path.Combine(stagedEngine, Piper.ExecutableName);
+            if (!File.Exists(executable))
             {
-                Se.LogError("Error creating symlink: Could not start /bin/bash");
-                return;
+                throw new InvalidDataException("Piper executable missing from the engine archive.");
             }
 
-            var error = process.StandardError.ReadToEnd();
-            process.WaitForExit();
-
-            if (process.ExitCode != 0)
+            if (!OperatingSystem.IsWindows())
             {
-                Se.LogError($"Error creating symlink: {error}");
+                var mode = File.GetUnixFileMode(executable);
+                File.SetUnixFileMode(executable, mode | UnixFileMode.UserExecute);
+            }
+
+            var engine = Path.Combine(folder, Piper.EngineFolderName);
+            var backup = Path.Combine(staging, "previous-engine");
+            lock (PiperInstallLock)
+            {
+                if (Directory.Exists(engine))
+                {
+                    Directory.Move(engine, backup);
+                }
+
+                try
+                {
+                    Directory.Move(stagedEngine, engine);
+                }
+                catch
+                {
+                    if (Directory.Exists(backup))
+                    {
+                        Directory.Move(backup, engine);
+                    }
+
+                    throw;
+                }
+
+                DownloadHashManager.WriteSidecar(folder, DownloadHashManager.ResolvePiperKey(), archive);
             }
         }
-        catch (Exception ex)
+        finally
         {
-            Se.LogError(ex);
+            if (Directory.Exists(staging))
+            {
+                Directory.Delete(staging, recursive: true);
+            }
         }
-    }
-
-    internal static ProcessStartInfo CreateSymbolicLinkProcessStartInfo(string sourcePath, string linkPath)
-    {
-        var processStartInfo = new ProcessStartInfo
-        {
-            FileName = "/bin/bash",
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-
-        processStartInfo.ArgumentList.Add("-c");
-        processStartInfo.ArgumentList.Add($"ln -sfn -- {QuoteForBash(sourcePath)} {QuoteForBash(linkPath)}");
-        return processStartInfo;
-    }
-
-    private static string QuoteForBash(string value)
-    {
-        return "'" + value.Replace("'", "'\"'\"'") + "'";
     }
 
     // In-place resample of every WAV in <paramref name="folder"/> to 24 kHz mono. The shared
@@ -3085,6 +3055,18 @@ public partial class DownloadTtsViewModel : ObservableObject
 
         _downloadTaskSidonAudioCppModel =
             _sidonAudioCppDownloadService.DownloadModel(downloadProgress, _cancellationTokenSource.Token);
+    }
+
+    public void StartDownloadIrodoriTtsModels(bool forceRedownload = false)
+    {
+        TitleText = string.Format(Se.Language.General.DownloadingX, IrodoriTtsCrispAsr.EngineName);
+        var progress = new Progress<float>(fraction =>
+        {
+            var percentage = (int)Math.Round(fraction * 100.0);
+            ProgressValue = percentage;
+            ProgressText = string.Format(Se.Language.General.DownloadingXPercent, percentage);
+        });
+        _downloadTaskIrodoriTtsModels = _irodoriDownloadService.DownloadModels(progress, forceRedownload, _cancellationTokenSource.Token);
     }
 
     public void StartDownloadZonosTtsCrispAsrModels()

@@ -46,7 +46,13 @@ public class Piper : ITtsEngine
             return DownloadHashManager.UpdateStatus.Unknown;
         }
 
-        return DownloadHashManager.GetSidecarStatus(GetSetPiperFolder());
+        var folder = GetSetPiperFolder();
+        if (!File.Exists(Path.Combine(folder, EngineFolderName, ExecutableName)))
+        {
+            return DownloadHashManager.UpdateStatus.UpdateAvailable;
+        }
+
+        return DownloadHashManager.GetSidecarStatus(folder);
     }
 
     private readonly ITtsDownloadService _ttsDownloadService;
@@ -99,20 +105,20 @@ public class Piper : ITtsEngine
         return true;
     }
 
+    internal const string EngineFolderName = "engine-" + TtsDownloadService.PiperVersion;
+    internal static string ExecutableName => OperatingSystem.IsWindows() ? "piper.exe" : "piper";
+
     public static string GetPiperExecutableFileName()
     {
-        if (OperatingSystem.IsWindows())
+        var folder = GetSetPiperFolder();
+        var packagedPath = Path.Combine(folder, EngineFolderName, ExecutableName);
+        if (File.Exists(packagedPath))
         {
-            return Path.Combine(GetSetPiperFolder(), "piper.exe");
+            return packagedPath;
         }
 
-        var path = Path.Combine(GetSetPiperFolder(), "piper");
-        if (File.Exists(path))
-        {
-            return path;
-        }
-
-        return "piper";
+        var legacyPath = Path.Combine(folder, ExecutableName);
+        return OperatingSystem.IsWindows() || File.Exists(legacyPath) ? legacyPath : ExecutableName;
     }
 
     public static string GetSetPiperFolder()
@@ -167,8 +173,10 @@ public class Piper : ITtsEngine
                 var config = filesElements.FirstOrDefault(p => p.Name.EndsWith("onnx.json"));
                 if (model != null && config != null)
                 {
-                    var modelUrl = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/" + model.Name;
-                    var configUrl = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/" + config.Name;
+                    // "main", not a tag: Refresh voices downloads main/voices.json, and voices added
+                    // after a tag (e.g. ur_PK-fasih, #17190) 404 when resolved against that tag.
+                    var modelUrl ="https://huggingface.co/rhasspy/piper-voices/resolve/main/" + model.Name;
+                    var configUrl = "https://huggingface.co/rhasspy/piper-voices/resolve/main/" + config.Name;
 
                     var piperVoice = new PiperVoice(name.Json, languageDisplay, quality.Json, modelUrl, configUrl);
                     result.Add(new Voice(piperVoice));

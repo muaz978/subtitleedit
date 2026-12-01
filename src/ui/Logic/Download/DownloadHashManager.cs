@@ -436,11 +436,10 @@ public static class DownloadHashManager
 
     public static class Piper
     {
-        // Hashes of the release archive (.zip / .tar.gz) - recognised from the .installed.sha256
-        // sidecar written at install time. Piper is pinned to a single fixed rhasspy/piper release,
-        // so each key currently has just one known hash.
+        // Release archive hashes used to verify downloads and track the installed engine.
         public const string Windows = "Piper.Windows";
         public const string MacOs = "Piper.MacOs";
+        public const string MacOsArm64 = "Piper.MacOs.Arm64";
         public const string LinuxX64 = "Piper.Linux.X64";
         public const string LinuxArm64 = "Piper.Linux.Arm64";
     }
@@ -1378,7 +1377,8 @@ public static class DownloadHashManager
             // otherwise users will be prompted to "update" to the same version they just got.
             [CrispEmbed.WindowsCuda] = new[]
             {
-                "5d36a82ca095377b52675e51339fb93ab152fd63d41826291d3ae2bbded0860f", // v0.17.20 (current download URL)
+                "59062aa554d16d8f6923d0cf65d2d88d29917e7597b4dbdf1480b17b6fc5b79f", // v0.17.21 (current download URL)
+                "5d36a82ca095377b52675e51339fb93ab152fd63d41826291d3ae2bbded0860f", // v0.17.20
                 "817646967c67b1a868bf3dba28455f2b769a1726ccf2ac66b4fafecbdddd8cac", // v0.17.19
                 "b8030d21ec76adc20ab909989dcc767eabfad84260a719172b0c9a1154dda8cf", // v0.17.15
                 "5871d45f9fd5a05f4f16b0c8556f111eea28b89162d32059a78bec1102667c93", // v0.17.14
@@ -1396,7 +1396,8 @@ public static class DownloadHashManager
             },
             [CrispEmbed.WindowsVulkan] = new[]
             {
-                "cf458f7049c6dda6d9dc6fcae7119e91f1fd014b87ac3364ded7d6641c687373", // v0.17.20 (current download URL)
+                "0ced92b53b4041be83f18d42c221b0c86a70d18ca182b4984a05ef7534eaf917", // v0.17.21 (current download URL)
+                "cf458f7049c6dda6d9dc6fcae7119e91f1fd014b87ac3364ded7d6641c687373", // v0.17.20
                 "4e79870ea7d3f97da9598d6c1104da40e01bf6dd4864664598cf3d7a98705daa", // v0.17.19
                 "9a4f3b92f8f6f1dfa687c76260bc2a5841a4816cc74ece98d1050791d9da365e", // v0.17.15
                 "ff20fc3d9775a66c13932068c5aca1c18c1a13fc7af4be27e40eb935f9d17227", // v0.17.14
@@ -1414,7 +1415,8 @@ public static class DownloadHashManager
             },
             [CrispEmbed.WindowsCpu] = new[]
             {
-                "2a61c9246d46ce7ae0c6b220b975d7b7782708469995df9c7a764dc502efa621", // v0.17.20 (current download URL)
+                "49dd1ad4cf05acb6bf58c2390fb1f21af8225c3d61cfa2ef88d7806e997a4619", // v0.17.21 (current download URL)
+                "2a61c9246d46ce7ae0c6b220b975d7b7782708469995df9c7a764dc502efa621", // v0.17.20
                 "33798109aa23f06ad1d1f39d1ab73a369ee164e9a872078c70e8cd72119642d3", // v0.17.19
                 "3bbf1d415d8796c49b3ffab61bd33b54a930824da2b77f219875986bb2426c67", // v0.17.15
                 "1fab4a2ee5cd140f5b526b75ccaddf4c98fd0e69aa6a64bcd2b8a340890abfe8", // v0.17.14
@@ -1433,7 +1435,8 @@ public static class DownloadHashManager
             },
             [CrispEmbed.MacOs] = new[]
             {
-                "cd1c55a4042b974795ef1a16e854c5fba301a7688ac1c2258503314567f21a34", // v0.17.20 (current download URL)
+                "2a8bdbcb199ecd128de72bc84947a457435c20946969da6f0e3780822b6cf14d", // v0.17.21 (current download URL)
+                "cd1c55a4042b974795ef1a16e854c5fba301a7688ac1c2258503314567f21a34", // v0.17.20
                 "48565f5a6edf4480ac8ff2061c16ca6971550f19943a13d1cc9265cebb3c2af0", // v0.17.19
                 "f13899f9bd5cb1b0a581f95f817325ed014ba9d0bb50f0b9c741b84ce607a9c2", // v0.17.15
                 "ce5ec4f73a5e198522d397428fcc2d94f1fd94494ad90b72fb20f3817a6cf711", // v0.17.14
@@ -1452,7 +1455,8 @@ public static class DownloadHashManager
             },
             [CrispEmbed.Linux] = new[]
             {
-                "996f94f576e3a4fe8832119e952900d46d33cb2e4a56f011cb213b680e387d23", // v0.17.20 (glibc 2.27 floor) (current download URL)
+                "23be24dc94ab00f34ca2e1f406c54ea477de4aeedf138a6c63460c609a92d09e", // v0.17.21 (glibc 2.27 floor) (current download URL)
+                "996f94f576e3a4fe8832119e952900d46d33cb2e4a56f011cb213b680e387d23", // v0.17.20 (glibc 2.27 floor)
                 "66073c14e446ea87dc1c4652b2decaff32cf2bf79c8a83d2b5102e07b93749c6", // v0.17.19 (glibc 2.27 floor)
                 "b247e6bbf50b1d576af69335cbb098a8b120cc61d738dd3139eda9ec9bac4ea7", // v0.17.15 (glibc 2.27 floor)
                 "2429f26d94e61f964e69912c99b692d7cef3df7e98732bbf202db607928e9d73", // v0.17.14 (glibc 2.27 floor)
@@ -1471,7 +1475,8 @@ public static class DownloadHashManager
             },
             [CrispEmbed.LinuxCuda] = new[]
             {
-                "c072bf49a0a2650553fe70c364ffb7377528e01caac777272951c9ddfe474cf4", // v0.17.20 (bundled CUDA runtime) (current download URL)
+                "113213057eae0e100d15dd71db2416ddf1e86d27c7e6166a885d311cd5c8f5cb", // v0.17.21 (bundled CUDA runtime) (current download URL)
+                "c072bf49a0a2650553fe70c364ffb7377528e01caac777272951c9ddfe474cf4", // v0.17.20 (bundled CUDA runtime)
                 "f403153964b5f4f2b7bf2f7396d16727a169d0ff1139e122d1776ff5ba4fe7f6", // v0.17.19 (bundled CUDA runtime)
                 "af1d71cc68430e2c9df0798ae2843e2c79f53437bd3a9e314d176c8cb8516c71", // v0.17.15 (bundled CUDA runtime)
                 "6010918d3edc96bfc698b7245f7adf9d95b982336bad0f5de9dd9a4273a70929", // v0.17.14 (bundled CUDA runtime)
@@ -1489,7 +1494,8 @@ public static class DownloadHashManager
             },
             [CrispEmbed.LinuxArm] = new[]
             {
-                "eece879b08ca405d5b5ce432dc264202d0e01f45dad3fba28d8f077769db85b0", // v0.17.20 (glibc 2.27 floor) (current download URL)
+                "9a5cc21bea65c23ed34797620f99b7d12517329a7e0eb1bb594416cfc4eff50a", // v0.17.21 (glibc 2.27 floor) (current download URL)
+                "eece879b08ca405d5b5ce432dc264202d0e01f45dad3fba28d8f077769db85b0", // v0.17.20 (glibc 2.27 floor)
                 "9ed03759a0a356f557001f290d13060c1c0836f372113dc95f5404905923dabe", // v0.17.19 (glibc 2.27 floor)
                 "c5c30444c1514adef14bd5b4d56fd45263f76f5a4c60a21085d94caf89b22b76", // v0.17.15 (glibc 2.27 floor)
                 "e9e4bd2f210fcc7268bdc100c7dc8f2c6233996495cc2463c4529188692d11d1", // v0.17.14 (glibc 2.27 floor)
@@ -2906,10 +2912,11 @@ public static class DownloadHashManager
             },
 
             // audio.cpp engine archives we build in SubtitleEdit/support-files
-            // (audiocpp-indextts25-2026-11-21). Newest first — index 0 is the pinned release,
+            // (audiocpp-indextts25-2026-11-30). Newest first — index 0 is the pinned release,
             // so anything older prompts an update instead of being treated as current.
             [IndexTts25AudioCpp.EngineMacArm64] = new[]
             {
+                "0caea05b7e855678a0f63fa9f949796f4ac8741385a74ea4ec9dd4d5cedb901a", // audiocpp-indextts25-macos-arm64.tar.gz (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "8cc43b343ddd249c9621a658f0ad697f81455a3e07cb4ef4f88b0c376aaaf3bf", // audiocpp-indextts25-macos-arm64.tar.gz (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "d4f13c80334c32181fc5b49965de1c1b67e854d99a61d0c65328071ce043ea84", // audiocpp-indextts25-macos-arm64.tar.gz (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "1073af10aeedad3c3251e6ed74869ec4678b05acb669f607016ffb1921873e65", // audiocpp-indextts25-macos-arm64.tar.gz (2026-11-05, upstream v0.9.4 f7ac446f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
@@ -2934,6 +2941,7 @@ public static class DownloadHashManager
             },
             [IndexTts25AudioCpp.EngineWindowsCpu] = new[]
             {
+                "9316ce14ac95e0178bcac1680df109ac3543461cd5d06ee4ccd810cf653d9b36", // audiocpp-indextts25-windows-x86_64-cpu.zip (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "4b00287c895041204cea23b44ee48ff4e0d7e0023de9024cd229370239a98dd1", // audiocpp-indextts25-windows-x86_64-cpu.zip (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "c47d0d360697ce204c64239af8f764f3388ed11ba6ee151d41ad24bc4c66e96d", // audiocpp-indextts25-windows-x86_64-cpu.zip (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "0eb04e64b47b2b40b720ca3e7d48b2096000a931ee737d23cf0df737477e0720", // audiocpp-indextts25-windows-x86_64-cpu.zip (2026-11-05, upstream v0.9.4 f7ac446f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
@@ -2958,6 +2966,7 @@ public static class DownloadHashManager
             },
             [IndexTts25AudioCpp.EngineWindowsVulkan] = new[]
             {
+                "c22cdc2072026cc08ed977699112e5016806bdccaceb8efa6ea7a3f90702d1db", // audiocpp-indextts25-windows-x86_64-vulkan.zip (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "f3351445f929a9fe59f01d95b0ce5b59c504a90f12832a3d837f01a2dbf18d47", // audiocpp-indextts25-windows-x86_64-vulkan.zip (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "4be74aeb06df28404a8539b000759d87630eb9ed331cc6b2a4f8c6d67555eb58", // audiocpp-indextts25-windows-x86_64-vulkan.zip (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "b291e630839759545e20ee077a6b01926db549fdbaa3cf83e65ece68ad520df0", // audiocpp-indextts25-windows-x86_64-vulkan.zip (2026-11-05, upstream v0.9.4 f7ac446f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
@@ -2982,6 +2991,7 @@ public static class DownloadHashManager
             },
             [IndexTts25AudioCpp.EngineWindowsCuda] = new[]
             {
+                "da967dc611e874dc6b275a8e4b757555d9b5acaef682387bd2a698403ea56e60", // audiocpp-indextts25-windows-x86_64-cuda.zip (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "1b0e0d34ef33e188fa688d057aee79582471614955c48b2b78a353c4a334ae35", // audiocpp-indextts25-windows-x86_64-cuda.zip (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "b19246bb6562a9e2f3d21ccfe74cfbca4f32d28ef9d20b1f368b88346214afba", // audiocpp-indextts25-windows-x86_64-cuda.zip (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "113b97aee3702bb8bf7584967bb8cc1fc48ba700274dff33292d1cf6ad9fe7d7", // audiocpp-indextts25-windows-x86_64-cuda.zip (2026-11-05, upstream v0.9.4 f7ac446f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
@@ -3006,6 +3016,7 @@ public static class DownloadHashManager
             },
             [IndexTts25AudioCpp.EngineLinuxCpu] = new[]
             {
+                "2ff161124e47e8b69dc521111225f71f4988f56ec3bc77f5bb91e8bccb97c420", // audiocpp-indextts25-linux-x86_64.tar.gz (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "f3e9cd13f409d930176c760d71e521952238023f83538d108bfd5f19bb248896", // audiocpp-indextts25-linux-x86_64.tar.gz (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "ab4f5d664e098ee6399caef762ec5683d98598cc82b27b22a9dc92884c4eafe0", // audiocpp-indextts25-linux-x86_64.tar.gz (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "bcfc213bad96729106c2a3f6908cef51d13ac42d29a25aa6bfb9dc5da5e84951", // audiocpp-indextts25-linux-x86_64.tar.gz (2026-11-05, upstream v0.9.4 f7ac446f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
@@ -3030,6 +3041,7 @@ public static class DownloadHashManager
             },
             [IndexTts25AudioCpp.EngineLinuxVulkan] = new[]
             {
+                "3eaabec7b9ca154a1525a7c6b3be870c0da4166584ed10b99ab78d5e13056c09", // audiocpp-indextts25-linux-x86_64-vulkan.tar.gz (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "6938503d926d9cf9850c74de62f1204ad995812dcfc22c0a13f3d153bc751e33", // audiocpp-indextts25-linux-x86_64-vulkan.tar.gz (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "566dc666b414f9ffeb8f5e1c42461692571373fdcb58881e6577e7a10ee94468", // audiocpp-indextts25-linux-x86_64-vulkan.tar.gz (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "90594df691e94605d34031257284f75bb55e252bf8b89865e1a816db145b28f2", // audiocpp-indextts25-linux-x86_64-vulkan.tar.gz (2026-11-05, upstream v0.9.4 f7ac446f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
@@ -3054,6 +3066,7 @@ public static class DownloadHashManager
             },
             [IndexTts25AudioCpp.EngineLinuxCuda] = new[]
             {
+                "a74a37758624acf98df19fb3c1c598f7e25e57d5727bf4bcd0af3a8ac0ff3663", // audiocpp-indextts25-linux-x86_64-cuda.tar.gz (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "58f08034c53e0c6c5e3efe74e8a14e613eae9094481ebb362e4b8a89435bd0e2", // audiocpp-indextts25-linux-x86_64-cuda.tar.gz (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "926e379be1bc32e427c9662ef5a0d18baa18eb8b1b3d36fd4c0723e808b80144", // audiocpp-indextts25-linux-x86_64-cuda.tar.gz (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "9ac213952eb0fdae2ea2bde2878b8625c85f82a426b07a6065573d88affd2576", // audiocpp-indextts25-linux-x86_64-cuda.tar.gz (2026-11-05, upstream v0.9.4 f7ac446f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
@@ -3211,23 +3224,30 @@ public static class DownloadHashManager
                 "673f49ffd2c0653b195a57f566038c05b2a962defc3e1c9c2664c8306d09352d", // v0.1.2 (current download URL)
             },
 
-            // Piper — https://github.com/rhasspy/piper/releases. Pinned to release 2023.11.14-2 in
-            // TtsDownloadService.cs; index 0 must match that release.
+            // Piper archives from SubtitleEdit/support-files. Index 0 is the active download.
             [Piper.Windows] = new[]
             {
-                "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea", // 2023.11.14-2 (current download URL)
-            },
-            [Piper.MacOs] = new[]
-            {
-                "ced85c0a3df13945b1e623b878a48fdc2854d5c485b4b67f62857cf551deaf8b", // 2023.11.14-2 (current download URL)
+                "1433b59740768c4e02b230b549c0cd27a3a30514e98395c1c9cd51458aa63b41", // 1.8.0
+                "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea", // 2023.11.14-2
             },
             [Piper.LinuxX64] = new[]
             {
-                "a50cb45f355b7af1f6d758c1b360717877ba0a398cc8cbe6d2a7a3a26e225992", // 2023.11.14-2 (current download URL)
+                "f686ebf635e0924102ce135684d3d7d0ecc7d82ec6ce41525439ec1538fcb59f", // 1.8.0
+                "a50cb45f355b7af1f6d758c1b360717877ba0a398cc8cbe6d2a7a3a26e225992", // 2023.11.14-2
             },
             [Piper.LinuxArm64] = new[]
             {
-                "fea0fd2d87c54dbc7078d0f878289f404bd4d6eea6e7444a77835d1537ab88eb", // 2023.11.14-2 (current download URL)
+                "161ed7057e898cc749cab25526c5f209bffec22815513c2c33a47f21a2bb7fe7", // 1.8.0
+                "fea0fd2d87c54dbc7078d0f878289f404bd4d6eea6e7444a77835d1537ab88eb", // 2023.11.14-2
+            },
+            [Piper.MacOs] = new[]
+            {
+                "1017ca0e09d7fe0464bfde9ee234cc4cac55ddb1ca4de5e6a25a59b6e6034c05", // 1.8.0
+                "ced85c0a3df13945b1e623b878a48fdc2854d5c485b4b67f62857cf551deaf8b", // 2023.11.14-2
+            },
+            [Piper.MacOsArm64] = new[]
+            {
+                "675df7e535d18c4eab784fcd1c1e1ef1a9b0b421bc1d654d69984b987996c929", // 1.8.0
             },
 
             // whisper.cpp — https://github.com/ggml-org/whisper.cpp/releases (and SE-repackaged builds
@@ -3235,7 +3255,8 @@ public static class DownloadHashManager
             // whatever URL WhisperDownloadService.cs is pinned to.
             [WhisperCpp.WindowsBlas] = new[]
             {
-                "b1158bd10edf92c9799149a6fc5d3e58da3f495241d6fb3423088130e88ffbf3", // b5454 / v1.9.5 (current download URL — fetched directly from ggml-org/whisper.cpp)
+                "98a4691eb23a3a2afe91b0773bea5b2b4bcd5e7432a49e588724e84268711f11", // b5907 / v1.9.6 (current download URL — fetched directly from ggml-org/whisper.cpp)
+                "b1158bd10edf92c9799149a6fc5d3e58da3f495241d6fb3423088130e88ffbf3", // b5454 / v1.9.5
                 "55c06d09e8b9b6cfb2b0b47ddedc71803054f0e48be1f41848b3141c06c703a9", // b5130 / v1.9.4
                 "78568aa80b361382cb303438a7be3b05669651f2ca8258910394679e049d26ea", // b4938 / v1.9.3
                 "ffe5b47ca8e53a7677949f23a9c4641bbec4eee8a5714c3d14b67bb8d7b24a78", // v1.9.2
@@ -3246,7 +3267,8 @@ public static class DownloadHashManager
             },
             [WhisperCpp.WindowsCuBlas] = new[]
             {
-                "afef0b881c500958921c3f5523b50e59ee2ec9b6f5cbd25b324c51ed308a957a", // b5454 / v1.9.5 (whisper-bin-win-cuda-12.4.0-x64.zip) (current download URL — fetched directly from ggml-org/whisper.cpp)
+                "34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039", // b5907 / v1.9.6 (whisper-bin-win-cuda-12.4.0-x64.zip) (current download URL — fetched directly from ggml-org/whisper.cpp)
+                "afef0b881c500958921c3f5523b50e59ee2ec9b6f5cbd25b324c51ed308a957a", // b5454 / v1.9.5 (whisper-bin-win-cuda-12.4.0-x64.zip)
                 "af520ddd034d985b55dfeea3e465ed93653ba2aee1a55e865033edc548c272a7", // b5130 / v1.9.4 (whisper-cublas-12.4.0-bin-x64.zip)
                 "c1b17166e1e31a91cc8e9c1f910d3785e3ce757bb2958bf9dce13fdb4880005f", // b4938 / v1.9.3
                 "443110ddaad70d4290ab2e77179e31cf712035bbc4fad56bb4519a90c917b39c", // v1.9.2
@@ -3257,7 +3279,9 @@ public static class DownloadHashManager
             },
             [WhisperCpp.WindowsVulkan] = new[]
             {
-                "89f2c36455939ad42e08b2107bd6b47105b6d9c1a2b0916cbb500ec27deb520a", // whispercpp-195 / v1.9.5 (current download URL)
+                "5cb0a2545a51bc2a48804164fbef4d7f1709c5de4764712c68d9940d1e9823ea", // whispercpp-197 / v1.9.6 (b5907) (current download URL — runtime CPU variants, #17252)
+                "9882d767f33b195cea5e43e6c87de93e0963d58e421feefc12e30bd9791f13cf", // whispercpp-196 / v1.9.6 (b5907) (AVX-512-only ggml-cpu.dll)
+                "89f2c36455939ad42e08b2107bd6b47105b6d9c1a2b0916cbb500ec27deb520a", // whispercpp-195 / v1.9.5
                 "b576bd3cc7282478ad49b32692416f02c0987b7cbc736b3b63cd39207a7a57af", // whispercpp-194 / v1.9.4
                 "2b3829c69c64b3bbd117ef3fa3ae1de2574cab36a4a572199bf3c291404ff1cc", // whispercpp-193 / v1.9.3
                 "a220f2063bf60c18406beb37d2001d7da6cfd2253d5b38b4c78719a56bedd2c0", // whispercpp-192 / v1.9.2
@@ -3268,7 +3292,8 @@ public static class DownloadHashManager
             },
             [WhisperCpp.MacOs] = new[]
             {
-                "c82560aee982a1f48bdec7d0e749ec65d1ba295ac9c2619d22bcbeb849ef601b", // whispercpp-195b / v1.9.5 macOS 12+ build (current download URL)
+                "5f953e17d1bcaf45c938ca312c51591951629e734f79e4a9ab45a56255bcaf2d", // whispercpp-196 / v1.9.6 (b5907) (current download URL)
+                "c82560aee982a1f48bdec7d0e749ec65d1ba295ac9c2619d22bcbeb849ef601b", // whispercpp-195b / v1.9.5 macOS 12+ build
                 "ee9ff7613cf67dab2096073e64ced125845e13202240c70dce3b0b1dae3a733b", // whispercpp-195 / v1.9.5 (needs macOS 26)
                 "185f78870a9495813714a0a515add589f19f1a51a67b4376f2e6f8795d7cf773", // whispercpp-194 / v1.9.4
                 "dc6371c8f039705aef24b1eb70aa20cbc3058045e1690cc0302badd35f165ac9", // whispercpp-193 / v1.9.3
@@ -3284,7 +3309,8 @@ public static class DownloadHashManager
             // listed so an existing install is still identified rather than reported as unknown.
             [WhisperCpp.LinuxVulkan] = new[]
             {
-                "64d5d302b40c40d9573066ba20a5e17cffc62024f613d67c424ce93e67860344", // whispercpp-195 / v1.9.5 (current download URL)
+                "17ee0038f93ce8dbc5c26416c275fcab6bd77bedc8da58fded038ab0ede00477", // whispercpp-196 / v1.9.6 (b5907) (current download URL)
+                "64d5d302b40c40d9573066ba20a5e17cffc62024f613d67c424ce93e67860344", // whispercpp-195 / v1.9.5
                 "bee7c18bbeb0bad00c2092338656e2591bf4bdbe884b74543ce477d910b4c86e", // whispercpp-194 / v1.9.4
                 "14555fa34fff496f69252e2761dfe8c8fb710863d0213c9e5c3f294490775af3", // whispercpp-193 / v1.9.3
                 "ef74909722eca7e422e21ef41a0060d38efadd055398697c17ce12d80c41d467", // whispercpp-192 / v1.9.2
@@ -3296,7 +3322,8 @@ public static class DownloadHashManager
             },
             [WhisperCpp.LinuxCuda] = new[]
             {
-                "a2c71e97f2e90a449cb261bfdd969e0182c5b15e9023b777dd882d32dcefd9a2", // whispercpp-195 / v1.9.5 (current download URL)
+                "156776a8b273368a1762d30a358b12a39b39579f20e4565727c9e03f2a99726c", // whispercpp-196 / v1.9.6 (b5907) (current download URL)
+                "a2c71e97f2e90a449cb261bfdd969e0182c5b15e9023b777dd882d32dcefd9a2", // whispercpp-195 / v1.9.5
                 "c42ca4652796be5aff451c64f55c74c7aca17e5902cd47924f752e99b3ce32c7", // whispercpp-194 / v1.9.4
                 "f63bdee178d45121cd6b6d754914fb58e3cb71fcd6a493a9724aa200e83dc425", // whispercpp-193 / v1.9.3
                 "dcf676854f473e9e3f0622b4725fa7123f18313e772002b1d3bb31efe4dc98b9", // whispercpp-192 / v1.9.2
@@ -3310,7 +3337,8 @@ public static class DownloadHashManager
             // SHA-256 of whisper-cli / whisper-cli.exe extracted from each archive above.
             [WhisperCpp.WindowsBlasExecutable] = new[]
             {
-                "4e2940cf2dc6b41eac8d0ccc0274062d2bf9f6b6aca597416dc5e849e6a6f6d0", // b5454 / v1.9.5 (current download URL — fetched directly from ggml-org/whisper.cpp)
+                "aa108b3ebe9e9e867c7cb9a3b99387f7269f3c4456bdcac3f27093b4d82b5c4c", // b5907 / v1.9.6 (current download URL — fetched directly from ggml-org/whisper.cpp)
+                "4e2940cf2dc6b41eac8d0ccc0274062d2bf9f6b6aca597416dc5e849e6a6f6d0", // b5454 / v1.9.5
                 "98d0df798385cc7ba713b56b2bdb7ffb5b3133cc1cfa63506fa2152d8b4d7f50", // b5130 / v1.9.4
                 "b6b27a4b7ce9543382344ba273ea82bac35f821ca4317cf16710e16b26791e0f", // b4938 / v1.9.3
                 "225aa686b74010c0259e8d28763aa89a078a0141091f525779fae6892e8e6097", // v1.9.2
@@ -3321,7 +3349,8 @@ public static class DownloadHashManager
             },
             [WhisperCpp.WindowsCuBlasExecutable] = new[]
             {
-                "6535f1d390f28565c70c0be4867088413494cfc4a59b645708354833081c9926", // b5454 / v1.9.5 (current download URL — fetched directly from ggml-org/whisper.cpp)
+                "93c50a282a7d332d4f832d37333f9dbdf3c8e9291ba1c1029a37ead035961e0c", // b5907 / v1.9.6 (current download URL — fetched directly from ggml-org/whisper.cpp)
+                "6535f1d390f28565c70c0be4867088413494cfc4a59b645708354833081c9926", // b5454 / v1.9.5
                 "2360ff153d9ab40254b9b5497a0f30ec7c5ef97d96d4b10a9521fa9b98e08c3a", // b5130 / v1.9.4
                 "41a586cac5863ebfc198cdc8ffb1642795543c1a4506c6be974e55adf301dccb", // b4938 / v1.9.3
                 "92205834c7e2dfa35fac242fb438c285f70bcf942474f80f7dcf5fdac0d7a6dc", // v1.9.2
@@ -3332,7 +3361,9 @@ public static class DownloadHashManager
             },
             [WhisperCpp.WindowsVulkanExecutable] = new[]
             {
-                "1ef8f16edf2f8df429e7e1d18c9af073f66d594813e9aae739e5bdf015a61985", // whispercpp-195 / v1.9.5 (current download URL)
+                "59824f37b87224ddf1075a1a54664614881c6d4c5e58762fb264f3be5d46d266", // whispercpp-197 / v1.9.6 (b5907) (current download URL — runtime CPU variants, #17252)
+                "274753613138916340cd6d1a282251829d7e9ea6b5306928a49150bcba3e7842", // whispercpp-196 / v1.9.6 (b5907) (AVX-512-only ggml-cpu.dll)
+                "1ef8f16edf2f8df429e7e1d18c9af073f66d594813e9aae739e5bdf015a61985", // whispercpp-195 / v1.9.5
                 "26a64c217a57e23da96c56a38f4fb35a3a27c9488631086f799a4e32fd1331e1", // whispercpp-194 / v1.9.4
                 "a99280f4497f867bb17d4e4e138b3694c930a42a897609974a19dc5b651ac2c5", // whispercpp-193 / v1.9.3
                 "d003f2229418e8fd59c1e0aee62d7f996a768ad7ebda3da502bbfca2063b84a7", // whispercpp-192 / v1.9.2
@@ -3343,7 +3374,8 @@ public static class DownloadHashManager
             },
             [WhisperCpp.MacOsExecutable] = new[]
             {
-                "828ae1890718b4414754913c5f0578b33a0c3dfdd024f36df9d8b371b12a37b2", // whispercpp-195b / v1.9.5 macOS 12+ build (current download URL)
+                "cbad86de470c7ecaf7c97bc6ec57d567925145b123156f3fff53cfa53028df7b", // whispercpp-196 / v1.9.6 (b5907) (current download URL)
+                "828ae1890718b4414754913c5f0578b33a0c3dfdd024f36df9d8b371b12a37b2", // whispercpp-195b / v1.9.5 macOS 12+ build
                 "8ca31bad4acaa925a7e199e487bcc39f1c8db97962f2b53b8679e47b6948ee9d", // whispercpp-195 / v1.9.5 (needs macOS 26)
                 "bc42d7bdde6ab5f318872a00e8a853ac07e7d70c14c7e5b59618428a200aac96", // whispercpp-194 / v1.9.4
                 "fa5843c03ab0ae86771e5cadea81b5c34ef04d5a37a068b4b386ed46f9442fd6", // whispercpp-193 / v1.9.3
@@ -3358,7 +3390,8 @@ public static class DownloadHashManager
             // single whisper-cli for both backends. See the note on LinuxVulkanExecutable.
             [WhisperCpp.LinuxVulkanExecutable] = new[]
             {
-                "7cac3ce34947b128bdc129d303cf95ec27a454fc51dd04920d3b87f7efe82766", // whispercpp-195 / v1.9.5 (current download URL)
+                "f04293964609cf60fd5aa1eb3afc406db0aae856fe48fdebb70d24bc32c5bfd5", // whispercpp-196 / v1.9.6 (b5907) (current download URL)
+                "7cac3ce34947b128bdc129d303cf95ec27a454fc51dd04920d3b87f7efe82766", // whispercpp-195 / v1.9.5
                 // whisper-cli in whispercpp-194 is byte-identical to the -192 one (the v1.9.4 changes
                 // live in libwhisper.so.1 / libggml-vulkan.so), so the archive hash above is what
                 // tells those two apart.
@@ -3374,7 +3407,8 @@ public static class DownloadHashManager
             {
                 // whisper-cli was byte-identical in whispercpp-192, -193 and -194; the per-release changes
                 // live in libggml-cuda.so, so the archive hash above is what tells them apart.
-                "683be7436dee6784c62a23dc02472ab959d72a31285b7293f1406a8a09ad8287", // whispercpp-195 / v1.9.5 (current download URL)
+                "b08106a3eadcba413fd7ef2e89ecd5c6e80b92c698ac4898c222a0506e2cfc82", // whispercpp-196 / v1.9.6 (b5907) (current download URL)
+                "683be7436dee6784c62a23dc02472ab959d72a31285b7293f1406a8a09ad8287", // whispercpp-195 / v1.9.5
                 "9c93f819e170d0f00a08c256ac2299f819a8e94f3a6f116bac2657c6ab8de62a", // whispercpp-194 / v1.9.4 and whispercpp-193 / v1.9.3 and whispercpp-192 / v1.9.2
                 "3a4d717745c2d8cf19ca7a954c29c0349a7f158d93a6597bb86e155f0735474a", // whispercpp-191-r2 / v1.9.1
                 "16a838ae67e248020b9bc65b8584fcc113cf18167c9cfc0a2d98e194fa52cf95", // whispercpp-191 / v1.9.1 (missing shared libraries)
@@ -4470,7 +4504,7 @@ public static class DownloadHashManager
 
         if (OperatingSystem.IsMacOS())
         {
-            return Piper.MacOs;
+            return RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? Piper.MacOsArm64 : Piper.MacOs;
         }
 
         if (OperatingSystem.IsLinux())

@@ -165,6 +165,7 @@ public partial class AutoTranslateViewModel : ObservableObject
             new MyMemoryApi(),
             new ChatGptTranslate(),
             new OpenAiCompatibleTranslate(),
+            new OpenCodeGoTranslate(),
             new OpenAiCompatibleAdvancedTranslate(),
             new LmStudioTranslate(),
             new LmStudioAdvancedTranslate(),
@@ -210,6 +211,13 @@ public partial class AutoTranslateViewModel : ObservableObject
 
     public void Initialize(Subtitle subtitle)
     {
+        _dictionaryMatches.Clear();
+        _dictionaryAvailability = null;
+        _loadingDictionarySetting = true;
+        ShowPostProcessDictionary = Se.Settings.AutoTranslate.ShowPostProcessDictionary;
+        UsePostProcessDictionary = Se.Settings.AutoTranslate.UsePostProcessDictionary;
+        _loadingDictionarySetting = false;
+        RefreshDictionaryRows();
         _subtitle = new Subtitle(subtitle, false);
         LoadSettings();
     }
@@ -406,6 +414,13 @@ public partial class AutoTranslateViewModel : ObservableObject
             Configuration.Settings.Tools.ChatGptApiKey = apiKey.Trim();
             Configuration.Settings.Tools.ChatGptUrl = apiUrl.Trim();
             Configuration.Settings.Tools.ChatGptModel = apiModel.Trim();
+        }
+
+        if (translator is OpenCodeGoTranslate openCodeGo)
+        {
+            openCodeGo.GoApiKey = Se.Settings.AutoTranslate.OpenCodeGoApiKey = apiKey.Trim();
+            openCodeGo.GoModel = Se.Settings.AutoTranslate.OpenCodeGoModel =
+                string.IsNullOrWhiteSpace(apiModel) ? OpenCodeGoTranslate.DefaultModel : apiModel.Trim();
         }
 
         if (engineType == typeof(OpenAiCompatibleTranslate))
@@ -763,6 +778,17 @@ public partial class AutoTranslateViewModel : ObservableObject
     {
         row.TranslatedText = text;
         HasTranslatedSomething = HasUsableTranslation;
+        if (_dictionaryMatches.ContainsKey(row))
+        {
+            // An edit by the user counts as having checked the dictionary's choice.
+            MarkDictionaryMatchChecked(row);
+            SyncDictionaryMarker(row);
+            RefreshDictionaryCounts();
+            if (ReferenceEquals(row, SelectedTranslateRow))
+            {
+                RefreshDictionarySelection();
+            }
+        }
     }
 
     [RelayCommand]
@@ -913,7 +939,11 @@ public partial class AutoTranslateViewModel : ObservableObject
         var apiKey = ApiKeyText; // a server that asks for a key asks for it on the model list too
         var result = await _windowService.ShowDialogAsync<PickOllamaModelWindow, PickOllamaModelViewModel>(Window!, vm =>
         {
-            if (isOpenAiStyle)
+            if (SelectedAutoTranslator is OpenCodeGoTranslate)
+            {
+                vm.InitializeOpenAiCompatible(Se.Language.General.PickModel, ModelText, OpenCodeGoTranslate.ModelsUrl, apiKey: null, modelType: "chat");
+            }
+            else if (isOpenAiStyle)
             {
                 vm.InitializeOpenAiCompatible(Se.Language.General.PickModel, ModelText, ApiUrlText, apiKey);
             }
@@ -1177,7 +1207,9 @@ public partial class AutoTranslateViewModel : ObservableObject
             Window!,
             vm => vm.Initialize(_subtitle.Paragraphs.Count > 0
                 ? new AiReviewContextGenerate((owner, progress, cancellationToken) => GenerateLlamaCppAdvancedSynopsisAsync(owner, progress, cancellationToken, vm.RequestJson))
-                : null));
+                : null,
+                SelectedSourceLanguage?.Code,
+                SelectedTargetLanguage?.Code));
     }
 
     /// <summary>
@@ -1561,7 +1593,7 @@ public partial class AutoTranslateViewModel : ObservableObject
     /// </summary>
     internal static bool ApiKeyIsOptional(IAutoTranslator translator)
     {
-        return translator is LibreTranslate or MyMemoryApi or OpenAiCompatibleTranslate
+        return translator is LibreTranslate or MyMemoryApi or (OpenAiCompatibleTranslate and not OpenCodeGoTranslate)
             or LlamaCppTranslate or OllamaTranslate or LmStudioTranslate or AdvancedTranslatorBase;
     }
 
@@ -1684,9 +1716,13 @@ public partial class AutoTranslateViewModel : ObservableObject
 
         // do translation in background
 #pragma warning disable CS4014
+        var dictionary = IsPostProcessDictionaryActive
+            ? TranslationPostProcessDictionary.Get(sourceLanguage, targetLanguage, Se.TranslationPostProcessDictionariesFolder)
+            : null;
+        var completedRows = dictionary != null || HasDictionaryMatches ? new List<TranslateRow>() : null;
         Task.Run(() =>
         {
-            DoTranslate(sourceLanguage, targetLanguage, translator, _cancellationTokenSource.Token);
+            DoTranslate(sourceLanguage, targetLanguage, translator, _cancellationTokenSource.Token, dictionary, completedRows);
         });
 #pragma warning restore CS4014
         return true;
@@ -1701,13 +1737,13 @@ public partial class AutoTranslateViewModel : ObservableObject
         Se.Settings.AutoTranslate.AutoTranslateLastTarget = targetLanguage.Code;
     }
 
-    private async Task DoTranslate(TranslationPair sourceLanguage, TranslationPair targetLanguage, IAutoTranslator translator, CancellationToken cancellationToken)
+    private async Task DoTranslate(TranslationPair sourceLanguage, TranslationPair targetLanguage, IAutoTranslator translator, CancellationToken cancellationToken, TranslationPostProcessDictionary? dictionary, List<TranslateRow>? completedRows)
     {
         try
         {
             if (_onlyRowIndices.Count > 0)
             {
-                await TranslateSelectedRows(sourceLanguage, targetLanguage, translator, cancellationToken);
+                await TranslateSelectedRows(sourceLanguage, targetLanguage, translator, cancellationToken, completedRows);
                 return; // the finally block below reports completion
             }
 
@@ -1717,7 +1753,7 @@ public partial class AutoTranslateViewModel : ObservableObject
                 start = Rows.IndexOf(selectedItem);
             }
 
-            await TranslateRange(Rows, start, EnqueueTranslateProgress, sourceLanguage, targetLanguage, translator, cancellationToken);
+            await TranslateRange(Rows, start, EnqueueTranslateProgress, sourceLanguage, targetLanguage, translator, cancellationToken, completedRows);
         }
         catch (OperationCanceledException) when (_abort || _cancellationTokenSource.IsCancellationRequested)
         {
@@ -1784,6 +1820,11 @@ public partial class AutoTranslateViewModel : ObservableObject
                 // Apply whatever is still queued first, so the final progress/selection below
                 // is the last word instead of being overridden by a stale queued update.
                 TranslateUiUpdates.Flush();
+                if (completedRows != null)
+                {
+                    // Finish using the engine drafts as context before changing the displayed translations.
+                    ApplyPostProcessDictionary(completedRows, dictionary);
+                }
 
                 IsTranslateEnabled = true;
                 IsProgressEnabled = false;
@@ -1804,7 +1845,7 @@ public partial class AutoTranslateViewModel : ObservableObject
                     SelectAndScrollToRow(Rows.IndexOf(lastTranslatedRow));
                 }
 
-                if (_autoStart && !_abort && !_translationFailed && HasTranslatedSomething)
+                if (_autoStart && !_abort && !_translationFailed && HasTranslatedSomething && !HasDictionaryMatches)
                 {
                     Ok();
                 }
@@ -1817,7 +1858,7 @@ public partial class AutoTranslateViewModel : ObservableObject
     /// translation, so lines are still merged and the rows above stay available as context.
     /// A run gets a list that ends at its last row, which keeps a batch from reaching past the selection.
     /// </summary>
-    private async Task TranslateSelectedRows(TranslationPair sourceLanguage, TranslationPair targetLanguage, IAutoTranslator translator, CancellationToken cancellationToken)
+    private async Task TranslateSelectedRows(TranslationPair sourceLanguage, TranslationPair targetLanguage, IAutoTranslator translator, CancellationToken cancellationToken, List<TranslateRow>? completedRows)
     {
         var total = _onlyRowIndices.Count;
         var finishedRows = 0;
@@ -1831,7 +1872,7 @@ public partial class AutoTranslateViewModel : ObservableObject
             var finishedBefore = finishedRows;
             var rows = new ObservableCollection<TranslateRow>(Rows.Take(last + 1));
             await TranslateRange(rows, first, index => EnqueueSelectedRowsProgress(finishedBefore + index - first, total),
-                sourceLanguage, targetLanguage, translator, cancellationToken);
+                sourceLanguage, targetLanguage, translator, cancellationToken, completedRows);
             finishedRows += last - first + 1;
         }
     }
@@ -1857,7 +1898,7 @@ public partial class AutoTranslateViewModel : ObservableObject
         return runs;
     }
 
-    private async Task TranslateRange(ObservableCollection<TranslateRow> rows, int start, Action<int> reportProgress, TranslationPair sourceLanguage, TranslationPair targetLanguage, IAutoTranslator translator, CancellationToken cancellationToken)
+    private async Task TranslateRange(ObservableCollection<TranslateRow> rows, int start, Action<int> reportProgress, TranslationPair sourceLanguage, TranslationPair targetLanguage, IAutoTranslator translator, CancellationToken cancellationToken, List<TranslateRow>? completedRows)
     {
         // Single-line mode forced by the user setting or the engine itself is permanent;
         // forceSingleLineMode may additionally be turned on temporarily after errors and
@@ -1882,11 +1923,11 @@ public partial class AutoTranslateViewModel : ObservableObject
             {
                 if (_abort || cancellationToken.IsCancellationRequested)
                 {
-                    Dispatcher.UIThread.Invoke(() => IsTranslateEnabled = true);
                     break;
                 }
 
                 var translatedCount = await advancedTranslator.TranslateBatchAsync(rows, index, sourceLanguage.Code, targetLanguage.Code, ApplyRowUpdateOnUiThread, cancellationToken);
+                completedRows?.AddRange(rows.Skip(index).Take(translatedCount));
                 index += translatedCount;
 
                 reportProgress(index);
@@ -1903,7 +1944,6 @@ public partial class AutoTranslateViewModel : ObservableObject
         {
             if (_abort || cancellationToken.IsCancellationRequested)
             {
-                Dispatcher.UIThread.Invoke(() => IsTranslateEnabled = true);
                 break;
             }
 
@@ -1917,6 +1957,7 @@ public partial class AutoTranslateViewModel : ObservableObject
 
             if (linesMergedAndTranslated > 0)
             {
+                completedRows?.AddRange(rows.Skip(index).Take(linesMergedAndTranslated));
                 noErrorCount++;
                 index += linesMergedAndTranslated;
 
@@ -1959,9 +2000,9 @@ public partial class AutoTranslateViewModel : ObservableObject
                 cancellationToken,
                 ApplyRowUpdateOnUiThread);
 
+            completedRows?.AddRange(rows.Skip(index).Take(translateCount));
             if (_abort || cancellationToken.IsCancellationRequested)
             {
-                Dispatcher.UIThread.Invoke(() => IsTranslateEnabled = true);
                 return;
             }
 
@@ -1974,7 +2015,6 @@ public partial class AutoTranslateViewModel : ObservableObject
 
                 if (_onlyCurrentLine)
                 {
-                    Dispatcher.UIThread.Invoke(() => IsTranslateEnabled = true);
                     break;
                 }
             }
@@ -2007,6 +2047,7 @@ public partial class AutoTranslateViewModel : ObservableObject
             NoLanguageLeftBehindApi => settings.AutoTranslateNllbApiUrl,
             NoLanguageLeftBehindServe => settings.AutoTranslateNllbServeUrl,
             ChatGptTranslate => settings.ChatGptUrl,
+            OpenCodeGoTranslate => OpenCodeGoTranslate.ChatCompletionsUrl,
             OpenAiCompatibleTranslate => settings.OpenAiCompatibleTranslateUrl,
             LmStudioTranslate => settings.LmStudioApiUrl,
             OllamaTranslate => settings.OllamaApiUrl,
@@ -2170,6 +2211,7 @@ public partial class AutoTranslateViewModel : ObservableObject
     partial void OnSelectedTargetLanguageChanged(TranslationPair? value)
     {
         UpdateFormalityVisibility();
+        RefreshDictionaryCounts();
     }
 
     partial void OnSelectedFormalityChanged(DeepLFormalityItem? value)
@@ -2407,6 +2449,16 @@ public partial class AutoTranslateViewModel : ObservableObject
 
             ApiKeyText = Configuration.Settings.Tools.ChatGptApiKey;
             ApiKeyIsVisible = true;
+            return;
+        }
+
+        if (engineType == typeof(OpenCodeGoTranslate))
+        {
+            ApiKeyText = Se.Settings.AutoTranslate.OpenCodeGoApiKey;
+            ApiKeyIsVisible = true;
+            ModelText = Se.Settings.AutoTranslate.OpenCodeGoModel;
+            ModelIsVisible = true;
+            ModelBrowseIsVisible = true;
             return;
         }
 

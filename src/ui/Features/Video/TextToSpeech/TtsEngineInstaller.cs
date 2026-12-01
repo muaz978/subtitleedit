@@ -2,10 +2,12 @@
 using Avalonia.Threading;
 using Nikse.SubtitleEdit.Core.Common;
 using Nikse.SubtitleEdit.Features.Shared;
+using Nikse.SubtitleEdit.Features.Video.TextToSpeech.CloneReferenceCleaning;
 using Nikse.SubtitleEdit.Features.Video.TextToSpeech.DownloadTts;
 using Nikse.SubtitleEdit.Features.Video.TextToSpeech.Engines;
 using Nikse.SubtitleEdit.Features.Video.TextToSpeech.IndexTts25License;
 using Nikse.SubtitleEdit.Features.Video.TextToSpeech.ModelLicense;
+using Nikse.SubtitleEdit.Features.Video.TextToSpeech.VoiceManager.VoicePacks;
 using Nikse.SubtitleEdit.Logic;
 using Nikse.SubtitleEdit.Logic.Config;
 using Nikse.SubtitleEdit.Logic.Download;
@@ -23,6 +25,9 @@ namespace Nikse.SubtitleEdit.Features.Video.TextToSpeech;
 /// </summary>
 public static class TtsEngineInstaller
 {
+    private static bool _sidonOfferedForHiggs;
+    private static bool _voicePacksOfferedForFireRed;
+
     /// <param name="apiKey">The API key to validate for cloud engines; pass null to use the
     /// engine's saved key from settings (review window, which has no API-key field).</param>
     public static async Task<bool> EnsureEngineInstalled(
@@ -481,7 +486,7 @@ public static class TtsEngineInstaller
 
         if (engine is HiggsTtsAudioCpp)
         {
-            return await EnsureAudioCppEngineWithLicense(
+            var higgsReady = await EnsureAudioCppEngineWithLicense(
                 window, windowService, refreshVoices,
                 engineDisplayName: "Higgs Audio v3",
                 requiredFamily: HiggsTtsAudioCpp.FamilyName,
@@ -490,6 +495,18 @@ public static class TtsEngineInstaller
                 modelKey: HiggsTtsAudioCpp.ResolveModelKey(model),
                 areModelsInstalled: HiggsTtsAudioCpp.AreModelsInstalled,
                 startDownloadModels: (vm, key) => vm.StartDownloadHiggsTtsAudioCppModels(key));
+
+            // Higgs cleans its references with Sidon when it is there (see CloneReferenceTail);
+            // check once per session that it is - the model, and an audio.cpp runtime with the
+            // sidon family (an older runtime has Higgs but not Sidon). It only asks when something
+            // is missing, and declining is fine: Higgs then clones from the reference as it is.
+            if (higgsReady && !_sidonOfferedForHiggs)
+            {
+                _sidonOfferedForHiggs = true;
+                await CloneReferenceCleaner.EnsureInstalledAsync(window, windowService);
+            }
+
+            return higgsReady;
         }
 
         if (engine is FishTtsAudioCpp)
@@ -521,7 +538,7 @@ public static class TtsEngineInstaller
         if (engine is FireRedTts3AudioCpp)
         {
             // Apache-2.0 weights: no licence gate, otherwise the same runtime + model flow.
-            return await EnsureAudioCppEngineWithLicense(
+            var fireRedReady = await EnsureAudioCppEngineWithLicense(
                 window, windowService, refreshVoices,
                 engineDisplayName: "FireRedTTS3",
                 requiredFamily: FireRedTts3AudioCpp.FamilyName,
@@ -530,6 +547,22 @@ public static class TtsEngineInstaller
                 modelKey: FireRedTts3AudioCpp.ResolveModelKey(model),
                 areModelsInstalled: FireRedTts3AudioCpp.AreModelsInstalled,
                 startDownloadModels: (vm, key) => vm.StartDownloadFireRedTts3AudioCppModels(key));
+
+            // FireRedTTS3 has no built-in voices. It seeds from the shared English pack only when
+            // another engine already fetched it, so as the default engine it usually starts empty:
+            // offer the voice packs once per session, with the English pack ticked.
+            if (fireRedReady && !_voicePacksOfferedForFireRed && (await engine.GetVoices(string.Empty)).Length == 0)
+            {
+                _voicePacksOfferedForFireRed = true;
+                var result = await windowService.ShowDialogAsync<DownloadVoicePacksWindow, DownloadVoicePacksViewModel>(
+                    window, vm => vm.Initialize([engine], engine, VoicePackCatalog.EnglishStandardId));
+                if (result.InstalledCount > 0)
+                {
+                    await refreshVoices();
+                }
+            }
+
+            return fireRedReady;
         }
 
         if (engine is KugelAudioAudioCpp)
@@ -558,6 +591,34 @@ public static class TtsEngineInstaller
                 modelKey: VoxtralTtsAudioCpp.ResolveModelKey(model),
                 areModelsInstalled: VoxtralTtsAudioCpp.AreModelsInstalled,
                 startDownloadModels: (vm, key) => vm.StartDownloadVoxtralTtsAudioCppModels(key));
+        }
+
+        if (engine is IrodoriTtsCrispAsr)
+        {
+            if (!await TtsVoiceInstaller.EnsureCrispAsrForIrodori(window, windowService))
+            {
+                return false;
+            }
+
+            if (IrodoriTtsCrispAsr.AreModelsInstalled())
+            {
+                return true;
+            }
+
+            var answer = await MessageBox.Show(
+                window,
+                string.Format(Se.Language.Video.TextToSpeech.DownloadXModelsQuestion, engine.Name),
+                string.Format(Se.Language.Video.TextToSpeech.XRequiresModelsSizeYDownload, engine.Name, "820 MB"),
+                MessageBoxButtons.YesNoCancel,
+                MessageBoxIcon.Question);
+            if (answer != MessageBoxResult.Yes)
+            {
+                return false;
+            }
+
+            var download = await windowService.ShowDialogAsync<DownloadTtsWindow, DownloadTtsViewModel>(
+                window, vm => vm.StartDownloadIrodoriTtsModels());
+            return download.OkPressed && IrodoriTtsCrispAsr.AreModelsInstalled();
         }
 
         if (engine is ZonosTtsCrispAsr)
@@ -1064,6 +1125,11 @@ public static class TtsEngineInstaller
     }
     public static string GetModelDownloadSizeText(ITtsEngine? engine, string? modelKey)
     {
+        if (engine is IrodoriTtsCrispAsr)
+        {
+            return "~820 MB";
+        }
+
         if (engine == null || string.IsNullOrEmpty(modelKey))
         {
             return string.Empty;

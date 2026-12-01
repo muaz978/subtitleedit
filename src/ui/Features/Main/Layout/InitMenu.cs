@@ -594,6 +594,12 @@ public static class InitMenu
             },
             new MenuItem
             {
+                Header = Se.Language.General.RenameActors + "...",
+                Command = vm.RenameActorCommand,
+                [!Visual.IsVisibleProperty] = new Binding(nameof(vm.HasFormatActor)) { Source = vm },
+            },
+            new MenuItem
+            {
                 Header = l.RemoveUnicodeCharacters,
                 Command = vm.ShowToolsRemoveUnicodeCharactersCommand,
             },
@@ -880,6 +886,31 @@ public static class InitMenu
                 },
                 new MenuItem
                 {
+                    Header = l.UndockVideoOnly,
+                    Command = vm.VideoUndockVideoOnlyCommand,
+                    [!MenuItem.IsVisibleProperty] = new Binding(nameof(vm.AreVideoControlsUndocked)) {  Converter = InverseBooleanConverter.Instance },
+                },
+                new MenuItem
+                {
+                    Header = l.UndockWaveformOnly,
+                    Command = vm.VideoUndockWaveformOnlyCommand,
+                    [!MenuItem.IsVisibleProperty] = new Binding(nameof(vm.AreVideoControlsUndocked)) {  Converter = InverseBooleanConverter.Instance },
+                },
+                // With one of the two undocked, the other can still be undocked on its own (#17329).
+                new MenuItem
+                {
+                    Header = l.UndockVideo,
+                    Command = vm.VideoUndockVideoOnlyCommand,
+                    [!MenuItem.IsVisibleProperty] = new Binding(nameof(vm.IsUndockModeWaveformOnly)),
+                },
+                new MenuItem
+                {
+                    Header = l.UndockWaveform,
+                    Command = vm.VideoUndockWaveformOnlyCommand,
+                    [!MenuItem.IsVisibleProperty] = new Binding(nameof(vm.IsUndockModeVideoOnly)),
+                },
+                new MenuItem
+                {
                     Header = l.ToggleSelectSubtitleWhilePlayingCurrentlyOn,
                     Command = vm.ToggleCurrentSubtitleWhilePlayingCommand,
                     [!MenuItem.IsVisibleProperty] = new Binding(nameof(vm.SelectCurrentSubtitleWhilePlaying)),
@@ -895,6 +926,18 @@ public static class InitMenu
                     Header = l.DockVideoControls,
                     Command = vm.VideoRedockControlsCommand,
                     [!MenuItem.IsVisibleProperty] = new Binding(nameof(vm.AreVideoControlsUndocked)),
+                },
+                new MenuItem
+                {
+                    Header = l.DockVideo,
+                    Command = vm.VideoDockVideoCommand,
+                    [!MenuItem.IsVisibleProperty] = new Binding(nameof(vm.IsUndockModeBoth)),
+                },
+                new MenuItem
+                {
+                    Header = l.DockWaveform,
+                    Command = vm.VideoDockWaveformCommand,
+                    [!MenuItem.IsVisibleProperty] = new Binding(nameof(vm.IsUndockModeBoth)),
                 },
 
                 menuItemVideoMore,
