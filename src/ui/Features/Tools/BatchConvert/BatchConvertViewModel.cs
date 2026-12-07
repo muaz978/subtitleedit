@@ -1,4 +1,4 @@
-using Nikse.SubtitleEdit.UiLogic.Export;
+﻿using Nikse.SubtitleEdit.UiLogic.Export;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -24,6 +24,7 @@ using Nikse.SubtitleEdit.Features.Files.Export.ExportEbuStl;
 using Nikse.SubtitleEdit.Features.Files.ExportImageBased;
 using Nikse.SubtitleEdit.Features.Files.ExportPac;
 using Nikse.SubtitleEdit.Features.Files.ExportPlainText;
+using Nikse.SubtitleEdit.Features.Files.FormatProperties.DvdStudioProProperties;
 using Nikse.SubtitleEdit.Features.Main;
 using Nikse.SubtitleEdit.Features.Ocr;
 using Nikse.SubtitleEdit.Features.Ocr.Download;
@@ -613,6 +614,10 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
             BatchConverter.FormatPlainText,
             BatchConverter.FormatVobSub,
             new AdvancedSubStationAlpha().Name,
+            new DvdStudioPro().Name,
+            new DvdStudioProSpace().Name,
+            new DvdStudioProSpaceOne().Name,
+            new DvdStudioProSpaceOneSemicolon().Name,
         };
 
         LoadSettings();
@@ -804,7 +809,7 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
         var profiles = Se.Settings.Tools.FixCommonErrors.Profiles;
         var displayProfiles = new List<FixCommonErrors.ProfileDisplayItem>();
         var defaultName = Se.Settings.Tools.FixCommonErrors.LastProfileName;
-        var allFixRules = FixCommonErrorsViewModel.MakeDefaultRules();
+        var allFixRules = FixCommonErrorsViewModel.MakeRules();
 
         foreach (var setting in profiles)
         {
@@ -1939,12 +1944,13 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
             return false;
         }
 
+        var pluginName = config.RunPlugin.Plugin?.DisplayName ?? config.RunPlugin.PluginName;
         await MessageBox.Show(
             Window,
             Se.Language.General.Error,
             config.RunPlugin.Plugin == null
-                ? string.Format(Se.Language.Plugins.PluginXNotAvailable, config.RunPlugin.PluginName)
-                : string.Format(Se.Language.Plugins.PluginXHasNoExecutable, config.RunPlugin.PluginName),
+                ? string.Format(Se.Language.Plugins.PluginXNotAvailable, pluginName)
+                : string.Format(Se.Language.Plugins.PluginXHasNoExecutable, pluginName),
             MessageBoxButtons.OK,
             MessageBoxIcon.Error);
         return false;
@@ -2036,6 +2042,11 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
         HasRunPlugins = RunPluginNames.Count > 0;
     }
 
+    internal string GetRunPluginDisplayName(string name)
+    {
+        return _batchPlugins.FirstOrDefault(p => p.Manifest.Name == name)?.DisplayName ?? name;
+    }
+
     private InstalledPlugin? GetSelectedRunPlugin()
     {
         return _batchPlugins.FirstOrDefault(p => p.Manifest.Name == SelectedRunPluginName);
@@ -2057,7 +2068,7 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
         if (!plugin.CanRun)
         {
             await MessageBox.Show(Window, Se.Language.General.Error,
-                string.Format(Se.Language.Plugins.PluginXHasNoExecutable, plugin.Manifest.Name),
+                string.Format(Se.Language.Plugins.PluginXHasNoExecutable, plugin.DisplayName),
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
@@ -2073,7 +2084,7 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
         if (!runResult.Succeeded || runResult.Response == null)
         {
             await MessageBox.Show(Window, Se.Language.General.Error,
-                runResult.ErrorMessage ?? string.Format(Se.Language.Plugins.PluginXFailed, plugin.Manifest.Name),
+                runResult.ErrorMessage ?? string.Format(Se.Language.Plugins.PluginXFailed, plugin.DisplayName),
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
@@ -2083,7 +2094,7 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
         {
             await MessageBox.Show(Window, Se.Language.General.Error,
                 string.IsNullOrWhiteSpace(response.Message)
-                    ? string.Format(Se.Language.Plugins.PluginXReportedError, plugin.Manifest.Name)
+                    ? string.Format(Se.Language.Plugins.PluginXReportedError, plugin.DisplayName)
                     : response.Message!,
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
@@ -2463,6 +2474,14 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
                 Se.Settings.Tools.BatchConvert.EbuHeader = result.Subtitle.Header ?? string.Empty;
                 Se.Settings.Tools.BatchConvert.EbuJustificationCode = result.JustificationCode;
             }
+            return;
+        }
+
+        if (DvdStudioProPropertiesViewModel.IsDvdStudioProFormat(targetFormat))
+        {
+            // Saves to Se.Settings.Formats and the libse header every DVD Studio Pro writer uses (#17396).
+            await _windowService.ShowDialogAsync<DvdStudioProPropertiesWindow, DvdStudioProPropertiesViewModel>(Window,
+                vm => { vm.Initialize(targetFormat); });
             return;
         }
 

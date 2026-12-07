@@ -66,6 +66,7 @@ using Nikse.SubtitleEdit.Features.Files.FormatProperties.RosettaProperties;
 using Nikse.SubtitleEdit.Features.Files.FormatProperties.TimedText10Properties;
 using Nikse.SubtitleEdit.Features.Files.FormatProperties.TimedTextImsc11Properties;
 using Nikse.SubtitleEdit.Features.Files.FormatProperties.TmpegEncXmlProperties;
+using Nikse.SubtitleEdit.Features.Files.FormatProperties.DvdStudioProProperties;
 using Nikse.SubtitleEdit.Features.Files.FormatProperties.WebVttProperties;
 using Nikse.SubtitleEdit.Features.Files.ImportDvd;
 using Nikse.SubtitleEdit.Features.Files.ImportImages;
@@ -1481,6 +1482,10 @@ public partial class MainViewModel :
         TmpegEncXml.OffsetY = Se.Settings.Formats.TmpegEncXmlOffsetY.ToString(CultureInfo.InvariantCulture);
         TmpegEncXml.FontBold = Se.Settings.Formats.TmpegEncXmlFontBold ? "1" : "0";
 
+        Configuration.Settings.SubtitleSettings.DvdStudioProHeader = string.IsNullOrWhiteSpace(Se.Settings.Formats.DvdStudioProHeader)
+            ? SeFormats.DefaultDvdStudioProHeader
+            : Se.Settings.Formats.DvdStudioProHeader;
+
         Configuration.Settings.SubtitleSettings.DCinemaFontFile = Se.Settings.File.DCinemaSmpte.DCinemaFontFile;
         Configuration.Settings.SubtitleSettings.DCinemaLoadFontResource = Se.Settings.File.DCinemaSmpte.DCinemaLoadFontResource;
         Configuration.Settings.SubtitleSettings.DCinemaFontSize = Se.Settings.File.DCinemaSmpte.DCinemaFontSize;
@@ -1670,8 +1675,8 @@ public partial class MainViewModel :
     }
 
     /// <summary>
-    /// Switches layout 14's track rows above the waveform on or off for the other layouts
-    /// (#16354) and rebuilds the layout to show it. Posted, as the menu item that calls this
+    /// Switches the video and subtitle track rows above the waveform on or off (#16354) and
+    /// rebuilds the layout to show it. Posted, as the menu item that calls this
     /// lives in the waveform the rebuild replaces.
     /// </summary>
     [RelayCommand]
@@ -1679,11 +1684,6 @@ public partial class MainViewModel :
     {
         _shortcutManager.ClearKeys();
         Se.Settings.Waveform.ShowTimelineTracks = !Se.Settings.Waveform.ShowTimelineTracks;
-        if (Se.Settings.General.LayoutNumber == 14)
-        {
-            return; // the editor-style layout always has them
-        }
-
         Dispatcher.UIThread.Post(() =>
         {
             if (AreVideoControlsUndocked)
@@ -1692,6 +1692,30 @@ public partial class MainViewModel :
             }
 
             SetLayout(Se.Settings.General.LayoutNumber);
+        });
+    }
+
+    /// <summary>
+    /// Switches the errors and bookmarks panel left of the subtitle grid on or off (the
+    /// Settings - Appearance option) and rebuilds the layout to show it.
+    /// </summary>
+    [RelayCommand]
+    internal void ToggleErrorsAndBookmarksPanel()
+    {
+        _shortcutManager.ClearKeys();
+        Se.Settings.Appearance.ShowErrorsAndBookmarksPanel = !Se.Settings.Appearance.ShowErrorsAndBookmarksPanel;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (AreVideoControlsUndocked)
+            {
+                UndockControls(_undockMode);
+                return;
+            }
+
+            // Keep the splitter positions the user has on screen, as Settings - OK does.
+            var positions = InitLayout.SaveLayoutPositions(ContentGrid.Children.FirstOrDefault() as Grid);
+            SetLayout(Se.Settings.General.LayoutNumber);
+            InitLayout.RestoreLayoutPositions(positions, ContentGrid.Children.FirstOrDefault() as Grid);
         });
     }
 
@@ -2416,7 +2440,7 @@ public partial class MainViewModel :
         if (result.OkPressed)
         {
             RemoveVideoOffset(result.Subtitle); // edited as file time codes, stored video-relative
-            SetSubtitles(result.Subtitle);
+            SetSubtitlesKeepingOriginal(result.Subtitle);
 
             // The dialog parses into its own subtitle; SetSubtitles copies only the lines, so a
             // header edited or pasted in source view (LRC tags, ASSA [Script Info]) was lost (#15212).
@@ -3058,7 +3082,7 @@ public partial class MainViewModel :
         }
 
         _subtitle = result.ResultSubtitle;
-        SetSubtitles(_subtitle);
+        SetSubtitlesKeepingOriginal(_subtitle);
 
         Renumber();
         _updateAudioVisualizer = true;
@@ -3083,7 +3107,7 @@ public partial class MainViewModel :
             return;
         }
 
-        SetSubtitles(result.ResultSubtitle);
+        SetSubtitlesKeepingOriginal(result.ResultSubtitle);
         _subtitle.Header = result.ResultSubtitle.Header;
         ShowStatus(Se.Language.Main.AssaResolutionResamplerDone);
         RefreshSubtitlePreview();
@@ -3338,7 +3362,7 @@ public partial class MainViewModel :
 
         if (result.OkPressed)
         {
-            SetSubtitles(result.UpdatedSubtitle);
+            SetSubtitlesKeepingOriginal(result.UpdatedSubtitle);
         }
     }
 
@@ -4503,28 +4527,42 @@ public partial class MainViewModel :
                 var name = string.IsNullOrEmpty(_subtitleFileNameOriginal)
                     ? Se.Language.General.Untitled
                     : _subtitleFileNameOriginal;
-                var promptText = string.Format(Se.Language.General.SaveChangesToXOriginal, name);
-                var dr = await MessageBox.Show(Window!, Se.Language.General.SaveChangesTitle, promptText,
-                    MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-
-                if (dr == MessageBoxResult.Yes)
+                if (IsOriginalTextAllBlank())
                 {
-                    // The save serializes from the rows (GetUpdateSubtitleOriginal), folding the
-                    // edits - display-only rows included - into the file.
-                    if (!await SaveCurrentSubtitleOriginal())
+                    // Nothing that can be saved (see ContinueNewOrExitOriginal) - discard or stay.
+                    if (!await PromptDiscardEmptyOriginal(name))
                     {
                         _shortcutManager.ClearKeys();
-                        return; // save failed or was cancelled - stay in the mode
+                        return;
                     }
-                }
-                else if (dr == MessageBoxResult.No)
-                {
+
                     DiscardOriginalEdits();
                 }
                 else
                 {
-                    _shortcutManager.ClearKeys();
-                    return; // cancel - stay in the mode
+                    var promptText = string.Format(Se.Language.General.SaveChangesToXOriginal, name);
+                    var dr = await MessageBox.Show(Window!, Se.Language.General.SaveChangesTitle, promptText,
+                        MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+
+                    if (dr == MessageBoxResult.Yes)
+                    {
+                        // The save serializes from the rows (GetUpdateSubtitleOriginal), folding the
+                        // edits - display-only rows included - into the file.
+                        if (!await SaveCurrentSubtitleOriginal())
+                        {
+                            _shortcutManager.ClearKeys();
+                            return; // save failed or was cancelled - stay in the mode
+                        }
+                    }
+                    else if (dr == MessageBoxResult.No)
+                    {
+                        DiscardOriginalEdits();
+                    }
+                    else
+                    {
+                        _shortcutManager.ClearKeys();
+                        return; // cancel - stay in the mode
+                    }
                 }
             }
 
@@ -5270,6 +5308,12 @@ public partial class MainViewModel :
         if (format is TmpegEncXml)
         {
             var result = await ShowDialogAsync<TmpegEncXmlPropertiesWindow, TmpegEncXmlPropertiesViewModel>(vm => { });
+            SetLibSeSettings();
+        }
+
+        if (format is DvdStudioPro or DvdStudioProSpace or DvdStudioProSpaceOne or DvdStudioProSpaceOneSemicolon or DvdStudioProSpaceGraphic)
+        {
+            var result = await ShowDialogAsync<DvdStudioProPropertiesWindow, DvdStudioProPropertiesViewModel>(vm => { vm.Initialize(format.Name); });
             SetLibSeSettings();
         }
 
@@ -7859,68 +7903,38 @@ public partial class MainViewModel :
     }
 
     [RelayCommand]
-    private async Task SpectrogramToggleStyle()
+    private void SpectrogramToggleStyle()
     {
-        if (Window == null || AudioVisualizer == null || AudioVisualizer?.WavePeaks == null || string.IsNullOrEmpty(_videoFileName))
+        if (Window == null || AudioVisualizer?.WavePeaks == null || string.IsNullOrEmpty(_videoFileName))
         {
             return;
         }
 
-        var currentStyle = Se.Settings.Waveform.SpectrogramStyle;
-
-        // Cycle through available spectrogram styles
-        if (currentStyle == nameof(SeSpectrogramStyle.Classic))
-        {
-            Se.Settings.Waveform.SpectrogramStyle = nameof(SeSpectrogramStyle.ClassicViridis);
-        }
-        else if (currentStyle == nameof(SeSpectrogramStyle.ClassicViridis))
-        {
-            Se.Settings.Waveform.SpectrogramStyle = nameof(SeSpectrogramStyle.ClassicPlasma);
-        }
-        else if (currentStyle == nameof(SeSpectrogramStyle.ClassicPlasma))
-        {
-            Se.Settings.Waveform.SpectrogramStyle = nameof(SeSpectrogramStyle.ClassicInferno);
-        }
-        else if (currentStyle == nameof(SeSpectrogramStyle.ClassicInferno))
-        {
-            Se.Settings.Waveform.SpectrogramStyle = nameof(SeSpectrogramStyle.ClassicTurbo);
-        }
-        else if (currentStyle == nameof(SeSpectrogramStyle.ClassicTurbo))
-        {
-            Se.Settings.Waveform.SpectrogramStyle = nameof(SeSpectrogramStyle.Neon);
-        }
-        else // Neon or any other value, cycle back to Classic
-        {
-            Se.Settings.Waveform.SpectrogramStyle = nameof(SeSpectrogramStyle.Classic);
-        }
-
-        var spectrogramFileName = WavePeakGenerator2.SpectrogramDrawer.GetSpectrogramFileName(_videoFileName, _audioTrack?.FfIndex ?? -1);
-        if (File.Exists(spectrogramFileName))
-        {
-            AudioVisualizer.SetSpectrogram(TryLoadCachedSpectrogram(spectrogramFileName));
-
-            AudioVisualizer.ResetCache();
-            _updateAudioVisualizer = true;
-        }
-
-        ShowStatus(AddSpaceBeforeUppercaseLetter(Se.Settings.Waveform.SpectrogramStyle));
+        var current = SpectrogramStyles.Parse(Se.Settings.Waveform.SpectrogramStyle);
+        var styles = Enum.GetValues<SeSpectrogramStyle>();
+        var next = styles[(Array.IndexOf(styles, current) + 1) % styles.Length];
+        Se.Settings.Waveform.SpectrogramStyle = next.ToString();
+        ReloadSpectrogramStyle();
+        ShowStatus(SpectrogramStyles.GetName(next));
     }
 
-    private string AddSpaceBeforeUppercaseLetter(string spectrogramStyle)
+    private void ReloadSpectrogramStyle()
     {
-        var sb = new StringBuilder();
-        for (var i = 0; i < spectrogramStyle.Length; i++)
+        if (AudioVisualizer == null || string.IsNullOrEmpty(_videoFileName))
         {
-            var c = spectrogramStyle[i];
-            if (i > 0 && char.IsUpper(c) && !char.IsUpper(spectrogramStyle[i - 1]))
-            {
-                sb.Append(' ');
-            }
-
-            sb.Append(c);
+            return;
         }
 
-        return sb.ToString().Trim();
+        var fileName = WavePeakGenerator2.SpectrogramDrawer.GetSpectrogramFileName(_videoFileName, _audioTrack?.FfIndex ?? -1);
+        var spectrogram = TryLoadCachedSpectrogram(fileName);
+        if (spectrogram != null && IsSmpteTimingEnabled)
+        {
+            spectrogram.SampleDuration /= 1.001;
+        }
+
+        AudioVisualizer.SetSpectrogram(spectrogram);
+        AudioVisualizer.ResetCache();
+        _updateAudioVisualizer = true;
     }
 
     [RelayCommand]
@@ -7969,7 +7983,7 @@ public partial class MainViewModel :
 
         AudioVisualizer.GenerateTimeCodes(_subtitle, startFromSeconds, result.ScanBlockSize.Value, result.ScanBlockAverageMin.Value, result.ScanBlockAverageMax.Value,
             result.SplitLongSubtitlesAtMs.Value);
-        SetSubtitles(_subtitle);
+        SetSubtitlesKeepingOriginal(_subtitle);
     }
 
     [RelayCommand]
@@ -10054,7 +10068,7 @@ public partial class MainViewModel :
         if (!plugin.CanRun)
         {
             await MessageBox.Show(Window, Se.Language.General.Error,
-                string.Format(Se.Language.Plugins.PluginXHasNoExecutable, plugin.Manifest.Name),
+                string.Format(Se.Language.Plugins.PluginXHasNoExecutable, plugin.DisplayName),
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
@@ -10075,8 +10089,8 @@ public partial class MainViewModel :
                 // "Do not ask again" remembers the answer (#14844); Manage plugins can change it back.
                 var (choice, doNotAskAgain) = await MessageBox.ShowWithDoNotAskAgain(
                     Window,
-                    plugin.Manifest.Name,
-                    string.Format(Se.Language.Plugins.ApplyPluginToWhichLinesX, plugin.Manifest.Name),
+                    plugin.DisplayName,
+                    string.Format(Se.Language.Plugins.ApplyPluginToWhichLinesX, plugin.DisplayName),
                     Se.Language.Plugins.DoNotAskAgain,
                     MessageBoxButtons.Cancel,
                     MessageBoxIcon.Question,
@@ -10113,7 +10127,7 @@ public partial class MainViewModel :
         if (!runResult.Succeeded || runResult.Response == null)
         {
             await MessageBox.Show(Window, Se.Language.General.Error,
-                runResult.ErrorMessage ?? string.Format(Se.Language.Plugins.PluginXFailed, plugin.Manifest.Name),
+                runResult.ErrorMessage ?? string.Format(Se.Language.Plugins.PluginXFailed, plugin.DisplayName),
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
@@ -10128,7 +10142,7 @@ public partial class MainViewModel :
         {
             await MessageBox.Show(Window, Se.Language.General.Error,
                 string.IsNullOrWhiteSpace(response.Message)
-                    ? string.Format(Se.Language.Plugins.PluginXReportedError, plugin.Manifest.Name)
+                    ? string.Format(Se.Language.Plugins.PluginXReportedError, plugin.DisplayName)
                     : response.Message!,
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
@@ -10152,7 +10166,7 @@ public partial class MainViewModel :
         }
 
         ShowStatus(string.IsNullOrWhiteSpace(response.Message)
-            ? string.Format(Se.Language.Plugins.PluginXDone, plugin.Manifest.Name)
+            ? string.Format(Se.Language.Plugins.PluginXDone, plugin.DisplayName)
             : response.Message!);
     }
 
@@ -10217,7 +10231,7 @@ public partial class MainViewModel :
         if (subtitle.Paragraphs.Count == 0)
         {
             await MessageBox.Show(Window!, Se.Language.General.Error,
-                string.Format(Se.Language.Plugins.PluginXReturnedUnparsableSubtitle, plugin.Manifest.Name),
+                string.Format(Se.Language.Plugins.PluginXReturnedUnparsableSubtitle, plugin.DisplayName),
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return false;
         }
@@ -10237,7 +10251,7 @@ public partial class MainViewModel :
             // Structured results are completed tool changes, not pending manual edits.
             // Record their exact times before ordinary change detection can snap them again.
             var toolApply = BeginToolApply(string.IsNullOrWhiteSpace(response.UndoDescription)
-                ? plugin.Manifest.Name : response.UndoDescription);
+                ? plugin.DisplayName : response.UndoDescription);
             EndToolApply(toolApply, () =>
             {
                 if (pluginSubtitle.Header != null)
@@ -13744,6 +13758,59 @@ public partial class MainViewModel :
     }
 
     /// <summary>
+    /// Picks the default engine and voice of the dubbing layout (14), with the dialog of "Speak
+    /// from current line" offering every engine. It installs the engine and voice when needed and
+    /// remembers the pick for next time.
+    /// </summary>
+    internal async Task<bool> PickDubbingVoice()
+    {
+        if (Window == null)
+        {
+            return false;
+        }
+
+        var vm = await ShowDialogAsync<SpeakFromLineWindow, SpeakFromLineViewModel>(p =>
+            p.InitializeDubbing(Se.Language.Main.DubbingPickVoiceTitle, Se.Language.Main.DubbingPickVoiceHint));
+        _shortcutManager.ClearKeys();
+        if (!vm.OkPressed || vm.SelectedEngine == null || vm.SelectedVoice == null)
+        {
+            return false;
+        }
+
+        var session = Features.Main.Layout.Dubbing.DubbingSession.For(this);
+        var engine = session.AdoptEngine(vm.SelectedEngine);
+        session.SetDefaultVoice(new Features.Main.Layout.Dubbing.DubVoice(engine, vm.SelectedVoice, vm.HasLanguageParameter ? vm.SelectedLanguage : null));
+        return true;
+    }
+
+    /// <summary>
+    /// Gives each speaker of the dubbing layout a voice with the Text to Speech cast dialog: any
+    /// engine, voice, model and instruction per speaker, pre-filled with the cast remembered from
+    /// last time (the dialog saves it again on OK).
+    /// </summary>
+    internal async Task<bool> PickDubbingCast(IReadOnlyList<string> actors)
+    {
+        if (Window == null)
+        {
+            return false;
+        }
+
+        var session = Features.Main.Layout.Dubbing.DubbingSession.For(this);
+        var engines = ActorVoiceDetector.FilterUsableEngines(session.Engines).ToList();
+        var result = await ShowDialogAsync<ActorVoiceMappingWindow, ActorVoiceMappingViewModel>(p =>
+            p.Initialize(actors, engines, Se.Settings.Video.TextToSpeech.LastActorVoiceMappings ?? [],
+                session.DefaultVoice?.Engine, session.DefaultVoice?.Voice, ActorVoiceDetector.CastKind.AssaActors, string.Empty));
+        _shortcutManager.ClearKeys();
+        if (!result.OkPressed)
+        {
+            return false;
+        }
+
+        await session.ApplyCastAsync(actors, result.Mappings);
+        return true;
+    }
+
+    /// <summary>
     /// Plays the video and speaks each line when the video reaches it, like a live dub (#15755).
     /// Running it again or Escape stops it; pausing and seeking work as usual.
     /// </summary>
@@ -16341,8 +16408,7 @@ public partial class MainViewModel :
 
             if (!string.IsNullOrEmpty(_videoFileName))
             {
-                if (_oldGenerateSpectrogram == false && Se.Settings.Waveform.GenerateSpectrogram ||
-                    _oldSpectrogramStyle != Se.Settings.Waveform.SpectrogramStyle)
+                if (!_oldGenerateSpectrogram && Se.Settings.Waveform.GenerateSpectrogram)
                 {
                     SettingsViewModel.DeleteWaveformAndSpectrogramFiles();
 
@@ -16381,6 +16447,10 @@ public partial class MainViewModel :
                     // Like an audio track switch: extract again if auto-generate is on,
                     // otherwise show the click-to-generate hint.
                     ReloadWaveformForCurrentAudioTrack();
+                }
+                else if (_oldSpectrogramStyle != Se.Settings.Waveform.SpectrogramStyle)
+                {
+                    ReloadSpectrogramStyle();
                 }
 
                 _oldGenerateSpectrogram = Se.Settings.Waveform.GenerateSpectrogram;
@@ -23680,6 +23750,23 @@ public partial class MainViewModel :
     }
 
     [RelayCommand]
+    private void CycleWaveformDrawStyle()
+    {
+        var current = InitWaveform.GetWaveformDrawStyle(Se.Settings.Waveform.WaveformDrawStyle);
+        var styles = Enum.GetValues<WaveformDrawStyle>();
+        var next = styles[(Array.IndexOf(styles, current) + 1) % styles.Length];
+        Se.Settings.Waveform.WaveformDrawStyle = next.ToString();
+
+        if (AudioVisualizer != null)
+        {
+            AudioVisualizer.WaveformDrawStyle = next;
+            AudioVisualizer.InvalidateVisual();
+        }
+
+        ShowStatus(InitWaveform.GetWaveformDrawStyleName(next));
+    }
+
+    [RelayCommand]
     private void WaveformVerticalZoomIn()
     {
         if (AudioVisualizer == null)
@@ -26835,7 +26922,9 @@ public partial class MainViewModel :
 
     private void CenterSelectedRowInSubtitleGrid(SubtitleLineViewModel itemToCenter)
     {
-        TableViewExtras.CenterRow(SubtitleGrid, itemToCenter);
+        // The "center" position is configurable: a translator may want the current line nearer the
+        // top so more upcoming lines stay in view (#17363).
+        TableViewExtras.CenterRow(SubtitleGrid, itemToCenter, Se.Settings.General.SubtitleGridCenterSelectedRowPositionPercent / 100.0);
     }
 
     /// <summary>
@@ -30129,12 +30218,19 @@ public partial class MainViewModel :
         var currentSubtitleHash = GetFastHashOriginal();
         if (_changeSubtitleHashOriginal != currentSubtitleHash && !IsEmptyOriginal)
         {
-            string promptText = string.Format(Se.Language.General.SaveChangesToXOriginal, Se.Language.General.Untitled);
-            if (!string.IsNullOrEmpty(_subtitleFileNameOriginal))
+            var name = string.IsNullOrEmpty(_subtitleFileNameOriginal)
+                ? Se.Language.General.Untitled
+                : _subtitleFileNameOriginal;
+
+            // SaveSubtitleOriginal refuses an original without any text (#14091), so offering
+            // "Yes, save" would only end the action with a status-bar note - ask about
+            // discarding instead (discussion #17348).
+            if (IsOriginalTextAllBlank())
             {
-                promptText = string.Format(Se.Language.General.SaveChangesToXOriginal, _subtitleFileNameOriginal);
+                return await PromptDiscardEmptyOriginal(name);
             }
 
+            var promptText = string.Format(Se.Language.General.SaveChangesToXOriginal, name);
             if (!await PromptSaveChanges(promptText, SaveCurrentSubtitleOriginal))
             {
                 return false;
@@ -30161,6 +30257,27 @@ public partial class MainViewModel :
         }
 
         return dr == MessageBoxResult.No;
+    }
+
+    /// <summary>
+    /// True when no row has any original text - an original <see cref="SaveSubtitleOriginal"/>
+    /// refuses to write (#14091).
+    /// </summary>
+    private bool IsOriginalTextAllBlank()
+    {
+        return Subtitles.All(line => string.IsNullOrWhiteSpace(line.OriginalText));
+    }
+
+    /// <summary>
+    /// The "Save changes?" prompt for an original that has lost all its text and so cannot be
+    /// saved: Yes discards the changes and proceeds, No (or closing the dialog) aborts.
+    /// </summary>
+    private async Task<bool> PromptDiscardEmptyOriginal(string name)
+    {
+        var promptText = string.Format(Se.Language.General.SaveChangesToXOriginalEmpty, name);
+        var dr = await MessageBox.Show(Window!, Se.Language.General.SaveChangesTitle, promptText,
+            MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+        return dr == MessageBoxResult.Yes;
     }
 
     // Saves the current subtitle, prompting for a file name first when it is still untitled.
@@ -30424,7 +30541,7 @@ public partial class MainViewModel :
         // is rebuilt from them: that rebuild replaces the lines still held in _subtitleOriginal,
         // and with the non-matching lines on screen it skips blank rows, so the result has no
         // lines at all and an empty file went over the user's original (#16499).
-        if (Subtitles.All(line => string.IsNullOrWhiteSpace(line.OriginalText)))
+        if (IsOriginalTextAllBlank())
         {
             if (!isAutoSave)
             {
@@ -30569,6 +30686,24 @@ public partial class MainViewModel :
         }
 
         return AddVideoOffset(subtitle);
+    }
+
+    /// <summary>
+    /// A copy of the original subtitle for the auto-backup, as a save would write it, with the
+    /// format and file name it is saved under - or null when there is nothing to back up: no
+    /// original, a read-only one (its file is never written, so it holds no unsaved work), or one
+    /// without any text. Before this only the translation was backed up, so unsaved edits to the
+    /// original were lost on a crash. Call on the UI thread: it reads the rows.
+    /// </summary>
+    internal (Subtitle Subtitle, SubtitleFormat Format, string? FileName)? GetAutoBackupOriginal()
+    {
+        if (!CanEditOriginal || _subtitleOriginal == null || IsOriginalTextAllBlank())
+        {
+            return null;
+        }
+
+        var format = _subtitleOriginal.OriginalFormat ?? SelectedSubtitleFormat;
+        return (new Subtitle(GetSaveSubtitleOriginal(), false), format, _subtitleFileNameOriginal);
     }
 
     private static Subtitle AddVideoOffset(Subtitle subtitle)
@@ -36766,6 +36901,14 @@ public partial class MainViewModel :
             // The waveform buffer filters on Layer when layers are hidden from the waveform.
             _waveformSubtitleBufferDirty = true;
         }
+        else if (e.PropertyName is nameof(SubtitleLineViewModel.IsReferenceOnly))
+        {
+            // The waveform buffer leaves reference-only rows out, so typing into one (which
+            // promotes it to a working line) must put it on the waveform - otherwise the new
+            // translation stayed invisible and undraggable until some unrelated rebuild (#17391).
+            _mpvPreviewDirty = true;
+            _waveformSubtitleBufferDirty = true;
+        }
     }
 
     // Advances the interpolated playhead toward the player's real position and returns it.
@@ -39555,6 +39698,11 @@ public partial class MainViewModel :
     private void UpdateSkipEmptyLinesInLineCount()
     {
         var skip = SelectedSubtitleFormat is AdvancedSubStationAlpha or SubStationAlpha;
+
+        // Size tags ({\fs30}) are measured against the line's style for the pixel-width check
+        // (#17444); the header is read on demand as styles edits replace it.
+        SubtitleLineViewModel.AssaHeaderProvider = skip ? () => _subtitle?.Header : null;
+
         if (SubtitleLineViewModel.SkipEmptyLinesInLineCount == skip)
         {
             return;
@@ -39714,7 +39862,7 @@ public partial class MainViewModel :
         // Falls back to the selected format: the startup call passes no added items, which used to
         // hide the properties button and menu item until the format was changed (issue #15105).
         var propertiesFormat = e.AddedItems.Count == 1 ? e.AddedItems[0] as SubtitleFormat : SelectedSubtitleFormat;
-        if (propertiesFormat is TimedTextImsc11 or ItunesTimedText or TimedText10 or TimedTextImscRosetta or TmpegEncXml or DCinemaSmpte2007 or DCinemaSmpte2010 or DCinemaSmpte2014 or DCinemaInterop or WebVTT or WebVTTFileWithLineNumber or Ebu or DvbTeletext)
+        if (propertiesFormat is TimedTextImsc11 or ItunesTimedText or TimedText10 or TimedTextImscRosetta or TmpegEncXml or DCinemaSmpte2007 or DCinemaSmpte2010 or DCinemaSmpte2014 or DCinemaInterop or WebVTT or WebVTTFileWithLineNumber or Ebu or DvbTeletext or DvdStudioPro or DvdStudioProSpace or DvdStudioProSpaceOne or DvdStudioProSpaceOneSemicolon or DvdStudioProSpaceGraphic)
         {
             IsFilePropertiesVisible = true;
             FilePropertiesText = string.Format(Se.Language.Main.XPropertiesDotDotDot, propertiesFormat.Name);

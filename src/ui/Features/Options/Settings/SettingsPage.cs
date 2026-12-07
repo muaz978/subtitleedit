@@ -608,6 +608,12 @@ public class SettingsPage : UserControl
                 }
             }),
             MakeCheckboxSetting(Se.Language.Options.Settings.SubtitleGridCenterSelectedRow, nameof(_vm.SubtitleGridCenterSelectedRow)),
+            new SettingsItem(Se.Language.Options.Settings.SubtitleGridCenterSelectedRowPosition, () =>
+            {
+                var nud = MakeNumericUpDownInt(nameof(_vm.SubtitleGridCenterSelectedRowPositionPercent), 0, 100);
+                nud[!Control.IsEnabledProperty] = new Binding(nameof(_vm.SubtitleGridCenterSelectedRow)) { Source = _vm };
+                return nud;
+            }),
             MakeCheckboxSetting(Se.Language.Options.Settings.CopyTextBlankLineBetweenSubtitles, nameof(_vm.CopyTextBlankLineBetweenSubtitles)),
 
             new SettingsItem(Se.Language.Options.Settings.SaveAsBehavior, () => new ComboBox
@@ -715,6 +721,7 @@ public class SettingsPage : UserControl
 
             MakeCheckboxSetting(Se.Language.Options.Settings.ColorTextTooManyLines, nameof(_vm.ColorTextTooManyLines),
                 labelBindingPath: nameof(_vm.ColorTextTooManyLinesLabel)),
+            MakeCheckboxSetting(Se.Language.Options.Settings.ColorTextAsterisk, nameof(_vm.ColorTextAsterisk)),
             MakeSeparator(),
             MakeCheckboxSetting(Se.Language.Options.Settings.ColorCharactersPerSecond, nameof(_vm.ColorCharactersPerSecond)),
             MakeCheckboxSetting(Se.Language.Options.Settings.ColorWordsPerMinute, nameof(_vm.ColorWordsPerMinute)),
@@ -1183,6 +1190,7 @@ public class SettingsPage : UserControl
                 () => UiUtil.MakeTextBox(150, _vm, nameof(_vm.SubtitleGridTextSingleLineSeparator))),
             new SettingsItem(Se.Language.Options.Settings.SubtitleGridTextDisplay, () => UiUtil.MakeComboBox(_vm.SubtitleGridTextDisplayModes, _vm, nameof(_vm.SelectedSubtitleGridTextDisplayMode))),
             new SettingsItem(Se.Language.Options.Settings.SubtitleEditBoxPosition, () => UiUtil.MakeComboBox(_vm.SubtitleEditBoxPositions, _vm, nameof(_vm.SelectedSubtitleEditBoxPosition))),
+            MakeCheckboxSetting(Se.Language.Options.Settings.ShowErrorsAndBookmarksPanel, nameof(_vm.ShowErrorsAndBookmarksPanel)),
             new SettingsItem(Se.Language.Options.Settings.SubtitleGridShowFormatting, () => UiUtil.MakeComboBox(_vm.SubtitleGridFormattings, _vm, nameof(_vm.SubtitleGridFormatting))),
             MakeCheckboxSetting(Se.Language.Options.Settings.SubtitleGridLiveSpellCheck, nameof(_vm.SubtitleGridLiveSpellCheck)),
             MakeCheckboxSetting(Se.Language.Options.Settings.SubtitleGridCenterText, nameof(_vm.SubtitleGridCenterText)),

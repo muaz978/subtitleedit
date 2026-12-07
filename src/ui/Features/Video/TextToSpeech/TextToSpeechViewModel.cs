@@ -671,7 +671,16 @@ public partial class TextToSpeechViewModel : ObservableObject
         IsVoiceCountVisible = Voices.Count > 0;
         SelectedVoice = Voices.FirstOrDefault(v => v.Name == currentVoiceName)
                         ?? Voices.FirstOrDefault(v => v.Name == Se.Settings.Video.TextToSpeech.Voice)
+                        ?? RealtimeFallbackVoice()
                         ?? Voices.FirstOrDefault();
+
+        // Fable, Onyx and Nova aren't realtime voices - land on the same voice SpeakRealtime falls back to.
+        Voice? RealtimeFallbackVoice()
+        {
+            return OpenAiRealtimeSpeech.IsRealtimeModel(SelectedModel)
+                ? Voices.FirstOrDefault(v => v.EngineVoice is OpenAiCompatibleVoice { VoiceId: OpenAiRealtimeSpeech.DefaultVoice })
+                : null;
+        }
     }
 
     partial void OnSelectedModelChanged(string? value)
@@ -1270,7 +1279,7 @@ public partial class TextToSpeechViewModel : ObservableObject
     /// per-engine language. Each engine has its own settings key, so reading one engine's key
     /// from another engine's code path silently drops the user's choice.
     /// </summary>
-    private static string? GetSavedLanguageName(ITtsEngine? engine) => engine switch
+    internal static string? GetSavedLanguageName(ITtsEngine? engine) => engine switch
     {
         OmniVoiceCrispAsr => Se.Settings.Video.TextToSpeech.OmniVoiceCrispAsrLanguage,
         MossTtsCrispAsr => Se.Settings.Video.TextToSpeech.MossTtsCrispAsrLanguage,

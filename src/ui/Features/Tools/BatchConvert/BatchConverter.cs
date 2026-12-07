@@ -23,6 +23,7 @@ using Nikse.SubtitleEdit.UiLogic.AdjustDuration;
 using Nikse.SubtitleEdit.UiLogic.BatchConvert;
 using Nikse.SubtitleEdit.Features.Tools.ChangeCasing;
 using Nikse.SubtitleEdit.Features.Tools.ConvertActors;
+using Nikse.SubtitleEdit.Features.Tools.FixCommonErrors;
 using Nikse.SubtitleEdit.Features.Tools.MergeContinuationLines;
 using Nikse.SubtitleEdit.Features.Tools.MergeSubtitlesWithSameTimeCodes;
 using Nikse.SubtitleEdit.Features.Tools.MergeTwoSubtitles;
@@ -2603,7 +2604,7 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
                 // The steps below (casing, auto balance, remove text for HI, fix common errors,
                 // right-to-left, ...) work on the translated text, so they need the target
                 // language's rules, not the source's.
-                Language = GetTwoLetterLanguageCode(CurrentTargetLanguage.Code) ?? Language;
+                Language = GetTwoLetterLanguageCode(GetTargetLanguageCode(CurrentTargetLanguage)) ?? Language;
             }
 
             if (original != null)
@@ -2653,6 +2654,13 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
         s = MergeContinuationLines(s, Language);
         s = MultipleReplace(s);
         s = RemoveLineBreaks(s);
+        if (_config.RemoveLineBreaks.IsActive && !_config.RemoveLineBreaks.OnlyShortLines)
+        {
+            // Joining lines can create new long lines, so let the selected rules (e.g. "Break long
+            // lines") see the joined text too (#17372). "Only short lines" never makes a long line.
+            s = await FixCommonErrorsAsync(s);
+        }
+
         s = AutoBalanceLines(s, Language);
         s = ApplyDurationLimits(s);
         s = RemoveTextForHearingImpaired(s, Language);
@@ -2752,14 +2760,14 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
 
         if (!runResult.Succeeded || runResult.Response == null)
         {
-            throw new InvalidOperationException(runResult.ErrorMessage ?? string.Format(Se.Language.Plugins.PluginXFailed, plugin.Manifest.Name));
+            throw new InvalidOperationException(runResult.ErrorMessage ?? string.Format(Se.Language.Plugins.PluginXFailed, plugin.DisplayName));
         }
 
         var response = runResult.Response;
         if (response.Status == PluginConstants.StatusError)
         {
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(response.Message)
-                ? string.Format(Se.Language.Plugins.PluginXReportedError, plugin.Manifest.Name)
+                ? string.Format(Se.Language.Plugins.PluginXReportedError, plugin.DisplayName)
                 : response.Message);
         }
 
@@ -2771,7 +2779,7 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
         var result = PluginRequestHelper.ReadSubtitle(response.Subtitle!);
         if (result.Paragraphs.Count == 0)
         {
-            throw new InvalidOperationException(string.Format(Se.Language.Plugins.PluginXReturnedUnparsableSubtitle, plugin.Manifest.Name));
+            throw new InvalidOperationException(string.Format(Se.Language.Plugins.PluginXReturnedUnparsableSubtitle, plugin.DisplayName));
         }
 
         subtitle.Paragraphs.Clear();
@@ -3692,17 +3700,41 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
             _namesListLanguage = Language;
         }
 
-        foreach (var fix in _config.FixCommonErrors.Profile.FixRules)
+        Se.ApplyContinuationStyleToLibSe();
+
+        // Same line break normalization as the Fix common errors window - the rules split and
+        // join lines on Environment.NewLine.
+        foreach (var paragraph in subtitle.Paragraphs)
         {
-            if (fix.IsSelected)
+            paragraph.Text = string.Join(Environment.NewLine, paragraph.Text.SplitToLines());
+        }
+
+        var rules = _config.FixCommonErrors.Profile.FixRules
+            .Where(fix => fix.IsSelected && FixCommonErrorsViewModel.IsRuleApplicable(fix, Language))
+            .ToList();
+
+        // One fix can make another rule applicable (e.g. a fixed period makes the next letter need
+        // uppercase), so run the rules again while they still change something - like SE4, at most
+        // three passes, as some rules can undo each other and never settle (#17372).
+        for (var pass = 0; pass < FixCommonErrorsMaxPasses; pass++)
+        {
+            _fixCommonErrorsFixCount = 0;
+            foreach (var fix in rules)
             {
-                var fixCommonError = fix.GetFixCommonErrorFunction();
-                fixCommonError.Fix(subtitle, this);
+                fix.GetFixCommonErrorFunction().Fix(subtitle, this);
+            }
+
+            if (_fixCommonErrorsFixCount == 0)
+            {
+                break;
             }
         }
 
         return subtitle;
     }
+
+    private const int FixCommonErrorsMaxPasses = 3;
+    private int _fixCommonErrorsFixCount;
 
     private Subtitle RemoveLineBreaks(Subtitle subtitle)
     {
@@ -4523,6 +4555,17 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
     }
 
     /// <summary>
+    /// The code translators use for the target language. LLM translators fill
+    /// <see cref="TranslationPair.TwoLetterIsoLanguageName"/> separately from the English
+    /// name in <see cref="TranslationPair.Code"/>; prefer the code and fall back for pairs
+    /// that only carry a name.
+    /// </summary>
+    private static string GetTargetLanguageCode(TranslationPair language) =>
+        string.IsNullOrEmpty(language.TwoLetterIsoLanguageName)
+            ? language.Code
+            : language.TwoLetterIsoLanguageName;
+
+    /// <summary>
     /// The ".en"-style language token to put before the target extension, or an empty
     /// string. Auto-translate rewrites the content's language, so when it is active the
     /// token is the target language - not the source track's - and it also applies to
@@ -4531,7 +4574,7 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
     private string GetLanguagePostFix(BatchConvertItem item)
     {
         var languageCode = _config.AutoTranslate.IsActive
-            ? CurrentTargetLanguage.Code
+            ? GetTargetLanguageCode(CurrentTargetLanguage)
             : item.LanguageCode;
 
         if (string.IsNullOrEmpty(languageCode))
@@ -4541,9 +4584,9 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
 
         // Two regional variants of one language as targets ("zh-CN" + "zh-TW") would both map
         // to ".zh" and only differ by a counter ("movie_2.zh.srt") - use the full code for them.
-        if (_targetLanguageCount > 1 && _config.AutoTranslate.IsActive && SharesLanguageWithOtherTarget(languageCode))
+        if (_targetLanguageCount > 1 && _config.AutoTranslate.IsActive && SharesLanguageWithOtherTarget(CurrentTargetLanguage))
         {
-            return "." + languageCode;
+            return "." + GetRegionalTargetToken(CurrentTargetLanguage);
         }
 
         // Translator codes can be regional ("zh-CN", "pt-BR") or NLLB-style ("zho_Hans");
@@ -4652,22 +4695,44 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
     /// </summary>
     private string GetTargetLanguageTokenForTemplate()
     {
-        var code = CurrentTargetLanguage.Code;
-        if (_targetLanguageCount > 1 && SharesLanguageWithOtherTarget(code))
+        var code = GetTargetLanguageCode(CurrentTargetLanguage);
+        if (_targetLanguageCount > 1 && SharesLanguageWithOtherTarget(CurrentTargetLanguage))
         {
-            return code;
+            return GetRegionalTargetToken(CurrentTargetLanguage);
         }
 
         return GetTwoLetterLanguageCode(code) ?? code;
     }
 
-    /// <summary>True when another selected target language is the same language ("pt-BR" and "pt-PT").</summary>
-    private bool SharesLanguageWithOtherTarget(string languageCode)
+    /// <summary>The language of a target pair ("zh-CN" and "zh-Hant" are both "zh").</summary>
+    private static string GetBaseLanguage(TranslationPair target)
     {
-        var language = GetTwoLetterLanguageCode(languageCode) ?? languageCode.Split('-', '_')[0];
+        var code = GetTargetLanguageCode(target);
+        return GetTwoLetterLanguageCode(code) ?? code.Split('-', '_')[0];
+    }
+
+    /// <summary>True when another selected target language is the same language ("pt-BR" and "pt-PT").</summary>
+    private bool SharesLanguageWithOtherTarget(TranslationPair target)
+    {
+        // Compare both sides by their ISO code: LLM translators keep an English display name
+        // in Code ("Chinese (Simplified)"), which never equals another target's "zh".
+        var language = GetBaseLanguage(target);
         return GetTargetLanguages().Any(p =>
-            !p.Code.Equals(languageCode, StringComparison.OrdinalIgnoreCase) &&
-            (GetTwoLetterLanguageCode(p.Code) ?? p.Code.Split('-', '_')[0]).Equals(language, StringComparison.OrdinalIgnoreCase));
+            !p.Code.Equals(target.Code, StringComparison.OrdinalIgnoreCase) &&
+            GetBaseLanguage(p).Equals(language, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// The token for one of several regional variants of a language: the translator's ISO code
+    /// ("zh-CN", "zh-Hant") when it tells the variants apart, else the pair's Code.
+    /// </summary>
+    private string GetRegionalTargetToken(TranslationPair target)
+    {
+        var code = GetTargetLanguageCode(target);
+        var isoCodeIsShared = GetTargetLanguages().Any(p =>
+            !p.Code.Equals(target.Code, StringComparison.OrdinalIgnoreCase) &&
+            GetTargetLanguageCode(p).Equals(code, StringComparison.OrdinalIgnoreCase));
+        return isoCodeIsShared ? target.Code : code;
     }
 
     public bool AllowFix(Paragraph p, string action)
@@ -4677,10 +4742,12 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
 
     public void AddFixToListView(Paragraph p, string action, string before, string after)
     {
+        _fixCommonErrorsFixCount++;
     }
 
     public void AddFixToListView(Paragraph p, string action, string before, string after, bool isChecked)
     {
+        _fixCommonErrorsFixCount++;
     }
 
     public void LogStatus(string sender, string message)

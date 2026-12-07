@@ -21,7 +21,12 @@ Automatically translate subtitles using various translation engines and AI servi
 
 Right-click selected lines in the grid and choose **Auto-translate** to translate only those lines. With no original column open, the dialog offers **Translate in place (do not create original)**: the translated text replaces the selected lines' text instead of turning the subtitle into the original. Otherwise the whole subtitle becomes the original, as with a whole-file translation.
 
-The shortcut **Auto-translate selected lines (no prompt, use last engine/languages)** (no default key; set it in [Shortcuts](shortcuts.md)) starts right away with the last used engine and languages; the dialog only shows progress and closes when done. Until a translation has been run once, it prompts as usual.
+In **Options → Shortcuts…**, search for **Auto-translate selected lines** to customize either command. The no-prompt command is unassigned by default.
+
+- **Auto-translate selected lines…** opens the Auto-translate dialog for the selected rows. Press **Ctrl+Alt+Shift+T** on Windows or Linux, or **Cmd+Option+Shift+T** on macOS.
+- **Auto-translate selected lines (no prompt, use last engine/languages)** starts immediately with the last used engine and languages. The dialog shows progress and closes when done. Until you have run a translation once, it opens the dialog for setup.
+
+See [Shortcuts](shortcuts.md#assigning-a-shortcut) for how to assign a key.
 
 ### Find and replace in the translation
 
@@ -31,9 +36,24 @@ The shortcut **Auto-translate selected lines (no prompt, use last engine/languag
 
 Turn on **Post-processing dictionary** to check short cues after each translation run. The dictionary matches the source cue and the engine's full draft. A fix is applied straight away. For a cue whose wording depends on the scene, the first suggestion is applied and the line is marked to check.
 
-A changed line shows the engine's text struck through under the fix in the grid. The toolbar counts how many lines were fixed and how many are still to check. Click **Next dictionary match** to go through them: a card under the grid shows the engine translation next to the fixed translation, which you can edit. Pick one of the **Alternatives**, click **Looks good** to keep the applied suggestion, or use **Revert to engine translation**. The switch works live: switching it on fixes the lines already translated, and switching it off puts the engine translation back on every fixed line. A line you edited yourself keeps your edit. To hide the dictionary from the Auto Translate window, turn off **Auto-translate: show post-processing dictionary** in **Options → Settings → Tools**. While it is hidden, no fixes are applied. The setting also has an **Edit dictionary...** button.
+A changed line shows the engine's text struck through under the fix in the grid. The toolbar counts how many lines were fixed and how many are still to check. Click **Next dictionary match** to go through them: a card under the grid shows the engine translation next to the fixed translation, which you can edit. Pick one of the **Alternatives**, click **Looks good** to keep the applied suggestion, or use **Revert to engine translation**. The switch works live: switching it on fixes the lines already translated, and switching it off puts the engine translation back on every fixed line. A line you edited yourself keeps your edit. Picking one of the **Alternatives** or clicking **Looks good** does not count as an edit, so switching off puts the engine translation back on those lines too. To hide the dictionary from the Auto Translate window, turn off **Auto-translate: show post-processing dictionary** in **Options → Settings → Tools**. While it is hidden, no fixes are applied. The setting also has an **Edit dictionary...** button.
 
 Click **Edit dictionary...** to change the rules for the selected languages. Select a rule to edit or remove, or start a new rule. Enter the exact source cue and engine translation. Use **Suggest for review** for wording that depends on the scene; the first suggestion is the one applied. Saving or deleting a rule updates your personal copy for that target language, and the next run uses it.
+
+#### Example: a cue that depends on the scene
+
+In Chinese, the English cue "That's fine." is translated differently depending on what it answers. If the speaker accepts an option ("Is Tuesday OK?"), it is **可以。** If the speaker reassures someone, for example after an apology, it is **没事。** One fixed replacement can't be right every time, so make the rule a suggestion:
+
+1. Select English as the source language and Simplified Chinese as the target language, and click **Edit dictionary...**
+2. Start a new rule. In **Exact source cue**, enter `That's fine.`
+3. In **Engine translation**, enter the engine's exact draft for this cue. Copy it from the grid: the rule matches only that exact text, and a different engine or model may need its own rule.
+4. Turn on **Suggest for review**. In **Replacement or one suggestion per line**, enter `可以。` on the first line and `没事。` on the second. Put the more common meaning first, because the first suggestion is the one applied.
+5. In **Review note (optional)**, enter something like *First: accepting an option. Second: reassuring someone. Check the cue before.*
+6. Click **Save rule**.
+
+On the next run, every matching line gets 可以。 and is counted as *to check*, with the badge **Check in context** on the review card. The card does not show the cue before, so read it in the grid. Then click **Looks good** to keep 可以。, pick 没事。 under **Alternatives**, or edit the text. The line stops counting as *to check* only after one of these.
+
+Changing the dictionary later does not change lines that were already translated, including lines you have checked. A line you translate again gets a new engine draft, which is checked against the current rules and starts as unchecked again. Your earlier choice for that line is not kept.
 
 **Import...** and **Export...** (next to the target language) load and save the rules of the selected target language:
 
@@ -111,7 +131,7 @@ These recommendations come from small tests of about 24 lines of English dialogu
 
 **CrispASR MADLAD** made more meaning errors than Index-Translate 9B in the same tests (5 against 1 of 24 lines into German). Its strength is its long language list.
 
-A bigger download is not automatically better. Qwen 3.8 27B at 2-bit (9.8 GB) was about four times slower than Index-Translate 9B and clearly worse, because the heavy compression damages the output. Bonsai 27B is listed for [AI Review](ai-review.md) as English only, and is not a translation model.
+A bigger download is not automatically better. Qwen 3.8 27B at 2-bit (9.8 GB) was about four times slower than Index-Translate 9B and clearly worse, because the heavy compression damages the output.
 
 For a whole episode or film, use **llama.cpp advanced** so that names and terms stay consistent, see [Advanced local engines](auto-translate-advanced.md).
 
@@ -202,7 +222,7 @@ The **llama.cpp advanced**, **Ollama advanced**, **LM Studio advanced** and **Op
 
 The translation grid shows the original text alongside the translated text. You can edit individual translations before accepting them.
 
-Engines keep the source's line breaks and often add their own, so a two-line source can come back as three short lines that no long-line tool would touch. After translating, a row with more lines than the *maximum number of lines* or a line longer than the single-line limit is un-broken and auto-broken again with the target language's rules. Rows that already fit are left alone, and lyrics (♪) and CJK targets are never re-broken.
+Engines keep the source's line breaks and often add their own, so a two-line source can come back as three short lines that no long-line tool would touch. After translating, a row with more lines than the *maximum number of lines* or a line longer than the single-line limit is un-broken and auto-broken again with the target language's rules. Rows that already fit are left alone, and lyrics (♪) and CJK targets are never re-broken. When each line of the original row starts with a speaker (a dash, a name and a colon, or a name in brackets), a translation that keeps those speakers is laid out one speaker per line too, and stays so even when a line is then over the limit, as dash dialogs do. This follows **Auto-break early for dash or speaker names (dialogs)**.
 
 Switching engine to compare results keeps the source and target languages you picked, as long as the new engine offers them - only then does the default derived from the subtitle take over.
 
@@ -210,5 +230,6 @@ Switching engine to compare results keeps the source and target languages you pi
 
 | Key | Action |
 |-----|--------|
+| Ctrl+Alt+Shift+T (Cmd+Option+Shift+T on macOS) | Translate the selected rows in this window |
 | Escape | Close / Cancel |
 | F1 | Show help (default key, [changeable](shortcuts.md#worth-knowing)) |

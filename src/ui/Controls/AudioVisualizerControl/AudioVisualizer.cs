@@ -1046,6 +1046,22 @@ public partial class AudioVisualizer : Control
             InvalidateVisual();
             e.Handled = true;
         }
+        else if ((e.Key == Key.Apps && e.KeyModifiers == KeyModifiers.None) ||
+                 (e.Key == Key.F10 && e.KeyModifiers == KeyModifiers.Shift))
+        {
+            // Keyboard context menu (Menu key / Shift+F10) opens at the play-head without moving
+            // it (#17357).
+            if (MenuFlyout != null && !IsReadOnly && !(WavePeaks == null && ShowClickToGenerateHint))
+            {
+                _isShiftDown = false;
+                _interactionMode = InteractionMode.None;
+                _audioVisualizerLastScroll = 0;
+                var nsp = NewSelectionParagraph is { Duration.TotalMilliseconds: > 1 } ? NewSelectionParagraph : null;
+                nsp?.UpdateDuration();
+                OpenContextMenu(CurrentVideoPositionSeconds, nsp, showAtPointer: false);
+                e.Handled = true;
+            }
+        }
         else if (e.Key == Key.LeftAlt || e.Key == Key.RightAlt)
         {
             _isAltDown = true;
@@ -1464,11 +1480,7 @@ public partial class AudioVisualizer : Control
             nsp?.UpdateDuration();
             _audioVisualizerLastScroll = 0;
             e.Handled = true;
-            var videoPosition = RelativeXPositionToSeconds(pos.X);
-            OnVideoPositionChanged?.Invoke(this, new PositionEventArgs { PositionInSeconds = videoPosition });
-            FlyoutMenuOpening?.Invoke(this, new ContextEventArgs { PositionInSeconds = videoPosition, NewParagraph = nsp });
-            InvalidateVisual();
-            MenuFlyout.ShowAt(this, true);
+            OpenContextMenu(GetContextMenuSeconds(pos.X), nsp, showAtPointer: true);
             return;
         }
 
@@ -1571,6 +1583,40 @@ public partial class AudioVisualizer : Control
         _selectionMoveSnapshot.Clear();
 
         InvalidateVisual();
+    }
+
+    /// <summary>
+    /// Where a right-click at <paramref name="x"/> puts the play-head before the context menu opens
+    /// (#17357). A right-click on (or within a few pixels of) the play-head keeps it exactly where
+    /// it is, so a position set by a left-click is not nudged to the right-click's pixel. Anywhere
+    /// else it is snapped to frames like a left-click, so both buttons land on the same time.
+    /// </summary>
+    private double GetContextMenuSeconds(double x)
+    {
+        var playheadX = SecondsToXPosition(CurrentVideoPositionSeconds - StartPositionSeconds);
+        if (Math.Abs(x - playheadX) <= ClickDragSlopPixels)
+        {
+            return CurrentVideoPositionSeconds;
+        }
+
+        return SnapToFrame(RelativeXPositionToSeconds(x));
+    }
+
+    /// <summary>
+    /// Opens the waveform context menu for <paramref name="seconds"/>. The "... at position" menu
+    /// items act on the video position, so the play-head is moved there first - unless it is
+    /// already there, which avoids a needless seek.
+    /// </summary>
+    private void OpenContextMenu(double seconds, SubtitleLineViewModel? newParagraph, bool showAtPointer)
+    {
+        if (Math.Abs(seconds - CurrentVideoPositionSeconds) > 0.0005)
+        {
+            OnVideoPositionChanged?.Invoke(this, new PositionEventArgs { PositionInSeconds = seconds });
+        }
+
+        FlyoutMenuOpening?.Invoke(this, new ContextEventArgs { PositionInSeconds = seconds, NewParagraph = newParagraph });
+        InvalidateVisual();
+        MenuFlyout.ShowAt(this, showAtPointer);
     }
 
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -3455,13 +3501,20 @@ public partial class AudioVisualizer : Control
             _waveformCacheDraws.Clear();
             var buildStartSeconds = pixelsPerSecond > 0 ? anchorPixel / pixelsPerSecond : renderCtx.StartPositionSeconds;
             var buildWidth = renderCtx.Width + WaveformCachePadPixels;
-            if (WaveformDrawStyle == WaveformDrawStyle.Classic)
+            switch (WaveformDrawStyle)
             {
-                BuildWaveFormClassic(waveformHeight, buildStartSeconds, buildWidth, ref renderCtx);
-            }
-            else
-            {
-                BuildWaveFormFancy(waveformHeight, buildStartSeconds, buildWidth, ref renderCtx);
+                case WaveformDrawStyle.Fancy:
+                    BuildWaveFormFancy(waveformHeight, buildStartSeconds, buildWidth, ref renderCtx);
+                    break;
+                case WaveformDrawStyle.Pens:
+                    BuildWaveFormPens(waveformHeight, anchorPixel, buildWidth, ref renderCtx);
+                    break;
+                case WaveformDrawStyle.Ribbon:
+                    BuildWaveformRibbon(waveformHeight, anchorPixel, buildWidth, ref renderCtx);
+                    break;
+                default:
+                    BuildWaveFormClassic(waveformHeight, buildStartSeconds, buildWidth, ref renderCtx);
+                    break;
             }
 
             _waveformCacheKey = key;
@@ -3471,7 +3524,7 @@ public partial class AudioVisualizer : Control
 
         // The fancy style draws a center line; it depends only on width/height (already in the
         // key) so it's cheap to draw live each render rather than caching it.
-        if (WaveformDrawStyle != WaveformDrawStyle.Classic)
+        if (WaveformDrawStyle == WaveformDrawStyle.Fancy)
         {
             var halfWaveformHeight = waveformHeight / 2;
             context.DrawLine(_centerLinePen, new Point(0, halfWaveformHeight), new Point(renderCtx.Width, halfWaveformHeight));
@@ -3482,23 +3535,22 @@ public partial class AudioVisualizer : Control
             for (var i = 0; i < _waveformCacheDraws.Count; i++)
             {
                 var draw = _waveformCacheDraws[i];
-                context.DrawGeometry(null, draw.Pen, draw.Geometry);
+                context.DrawGeometry(draw.Brush, draw.Pen, draw.Geometry);
             }
         }
 
-        if (WaveformDrawStyle == WaveformDrawStyle.Classic)
+        if (WaveformDrawStyle != WaveformDrawStyle.Fancy)
         {
-            DrawClassicSelectionOverlay(context, ref renderCtx, offsetPixels);
+            DrawWaveformSelectionOverlay(context, ref renderCtx, offsetPixels);
         }
     }
 
     /// <summary>
-    /// Classic style's selected-line coloring: re-stroke the cached waveform geometry with the
-    /// selected pen, clipped to each selected line's visible region. The cached geometry itself
-    /// is selection-independent (see BuildWaveformCacheKey), so this is what keeps a drag of a
-    /// selected line from rebuilding the per-pixel waveform on every pointer move (#13600).
+    /// Paint the cached waveform geometry with the selected color, clipped to each selected
+    /// line's visible region. Keeping the geometry independent of selection lets the renderer
+    /// reuse it while the user drags a selected line (#13600).
     /// </summary>
-    private void DrawClassicSelectionOverlay(DrawingContext context, ref RenderContext renderCtx, double offsetPixels)
+    private void DrawWaveformSelectionOverlay(DrawingContext context, ref RenderContext renderCtx, double offsetPixels)
     {
         var selection = AllSelectedParagraphs;
         if (selection.Count == 0 || _waveformCacheDraws.Count == 0)
@@ -3536,6 +3588,13 @@ public partial class AudioVisualizer : Control
             intervals.Sort(static (a, b) => a.Left.CompareTo(b.Left));
         }
 
+        var brush = WaveformDrawStyle == WaveformDrawStyle.Pens ? _paintPenSelected.Brush : null;
+        var pen = WaveformDrawStyle switch
+        {
+            WaveformDrawStyle.Ribbon => CreateRibbonOutline(WaveformSelectedColor),
+            WaveformDrawStyle.Pens => null,
+            _ => _paintPenSelected,
+        };
         var mergedLeft = intervals[0].Left;
         var mergedRight = intervals[0].Right;
         for (var i = 1; i <= intervals.Count; i++)
@@ -3554,7 +3613,7 @@ public partial class AudioVisualizer : Control
             {
                 for (var j = 0; j < _waveformCacheDraws.Count; j++)
                 {
-                    context.DrawGeometry(null, _paintPenSelected, _waveformCacheDraws[j].Geometry);
+                    context.DrawGeometry(brush, pen, _waveformCacheDraws[j].Geometry);
                 }
             }
 
@@ -3566,7 +3625,7 @@ public partial class AudioVisualizer : Control
         }
     }
 
-    // Pooled buffer for DrawClassicSelectionOverlay's visible selected regions.
+    // Pooled buffer for DrawWaveformSelectionOverlay's visible selected regions.
     private readonly List<(double Left, double Right)> _selectionOverlayIntervals = new(16);
 
     /// <summary>
@@ -3820,6 +3879,113 @@ public partial class AudioVisualizer : Control
         }
     }
 
+    private readonly List<RibbonWaveform.Column> _ribbonColumns = new(2048);
+
+    private Pen CreateRibbonOutline(Color color) => new(
+        new SolidColorBrush(RibbonWaveform.GetOutline(color, WaveformBackgroundColor)),
+        RibbonWaveform.OutlineWidth, lineJoin: PenLineJoin.Round);
+
+    private void BuildWaveformRibbon(double height, double startPixel, double width, ref RenderContext renderCtx)
+    {
+        var pixelsPerSecond = renderCtx.SampleRate * renderCtx.ZoomFactor;
+        if (pixelsPerSecond <= 0 || WavePeaks == null)
+        {
+            return;
+        }
+
+        var yScale = renderCtx.VerticalZoomFactor / Math.Max(1, renderCtx.HighestPeak) * height / 2;
+        var columns = _ribbonColumns;
+        RibbonWaveform.Sample(columns, WavePeaks.AsSpan(), startPixel, width, height,
+            renderCtx.SampleRate / pixelsPerSecond, yScale);
+        if (columns.Count == 0)
+        {
+            return;
+        }
+
+        var geometry = new StreamGeometry();
+        using (var path = geometry.Open())
+        {
+            path.BeginFigure(new Point(columns[0].X, columns[0].Top), true);
+            for (var i = 1; i < columns.Count; i++)
+            {
+                var column = columns[i];
+                path.LineTo(new Point(column.X, column.Top));
+            }
+
+            for (var i = columns.Count - 1; i >= 0; i--)
+            {
+                var column = columns[i];
+                path.LineTo(new Point(column.X, column.Bottom));
+            }
+
+            path.EndFigure(true);
+        }
+
+        var (edge, center) = RibbonWaveform.GetFill(WaveformColor,
+            RibbonWaveform.GetOutline(WaveformColor, WaveformBackgroundColor));
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Absolute),
+            EndPoint = new RelativePoint(0, height, RelativeUnit.Absolute),
+            GradientStops = new GradientStops
+            {
+                new GradientStop(edge, 0),
+                new GradientStop(center, 0.5),
+                new GradientStop(edge, 1),
+            },
+        };
+        _waveformCacheDraws.Add((brush, CreateRibbonOutline(WaveformColor), geometry));
+    }
+
+    private void BuildWaveFormPens(double height, double startPixel, double width, ref RenderContext renderCtx)
+    {
+        var pixelsPerSecond = renderCtx.SampleRate * renderCtx.ZoomFactor;
+        if (pixelsPerSecond <= 0 || height <= 0 || WavePeaks == null)
+        {
+            return;
+        }
+
+        // The pitch divides the scroll cache's anchor block, keeping bars aligned across rebuilds.
+        var peaks = WavePeaks.AsSpan();
+        var firstX = (int)Math.Max(0, -startPixel);
+        var samplesPerBar = PensWaveform.Pitch * renderCtx.SampleRate / pixelsPerSecond;
+        var yScale = renderCtx.VerticalZoomFactor / Math.Max(1, renderCtx.HighestPeak) * height / 2;
+        var geometry = new StreamGeometry();
+        using (var path = geometry.Open())
+        {
+            for (var x = firstX; x < width; x += PensWaveform.Pitch)
+            {
+                var sample = (startPixel + x) / PensWaveform.Pitch * samplesPerBar;
+                if (!PensWaveform.TryGetBar(peaks, sample, samplesPerBar, height, yScale, out var top, out var bottom))
+                {
+                    break;
+                }
+
+                var right = x + PensWaveform.BarWidth;
+                path.BeginFigure(new Point(x, top), true);
+                path.LineTo(new Point(right, top));
+                path.LineTo(new Point(right, bottom));
+                path.LineTo(new Point(x, bottom));
+                path.EndFigure(true);
+            }
+        }
+
+        var color = WaveformColor;
+        var edge = Color.FromArgb((byte)(color.A * PensWaveform.EdgeOpacity), color.R, color.G, color.B);
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Absolute),
+            EndPoint = new RelativePoint(0, height, RelativeUnit.Absolute),
+            GradientStops = new GradientStops
+            {
+                new GradientStop(edge, 0),
+                new GradientStop(color, 0.5),
+                new GradientStop(edge, 1),
+            },
+        };
+        _waveformCacheDraws.Add((brush, null, geometry));
+    }
+
     private void BuildWaveFormClassic(double waveformHeight, double startPositionSeconds, double width, ref RenderContext renderCtx)
     {
         var halfWaveformHeight = waveformHeight / 2;
@@ -3846,7 +4012,7 @@ public partial class AudioVisualizer : Control
 
         // All columns go into ONE geometry, deliberately ignoring the selection: the selected
         // color is applied at draw time by re-stroking this geometry clipped to the selected
-        // regions (DrawClassicSelectionOverlay). That keeps the cached build independent of the
+        // regions (DrawWaveformSelectionOverlay). That keeps the cached build independent of the
         // selection, so dragging a selected line's times never re-runs this loop (#13600).
         var lines = _classicLines;
         lines.Clear();
@@ -3902,7 +4068,7 @@ public partial class AudioVisualizer : Control
     // Scrolling is keyed on a padded anchor block, not the exact position, so smooth playback
     // scrolling translates the cached geometry instead of rebuilding it (see DrawWaveForm).
     private const int WaveformCachePadPixels = 256;
-    private readonly List<(IPen Pen, Geometry Geometry)> _waveformCacheDraws = new(64);
+    private readonly List<(IBrush? Brush, IPen? Pen, Geometry Geometry)> _waveformCacheDraws = new(64);
     private WaveformCacheKey _waveformCacheKey;
     private bool _waveformCacheValid;
     private object? _waveformCachePeaks;
@@ -3922,12 +4088,13 @@ public partial class AudioVisualizer : Control
         public readonly uint ColorMain;
         public readonly uint ColorSelected;
         public readonly uint ColorHigh;
+        public readonly uint ColorBackground;
         public readonly int SelectionCount;
         public readonly long SelectionHash;
 
         public WaveformCacheKey(int width, double height, double waveformHeight, double anchorPixel,
             double zoomFactor, double verticalZoomFactor, double highestPeak, int sampleRate, int displayMode,
-            int drawStyle, uint colorMain, uint colorSelected, uint colorHigh, int selectionCount, long selectionHash)
+            int drawStyle, uint colorMain, uint colorSelected, uint colorHigh, uint colorBackground, int selectionCount, long selectionHash)
         {
             Width = width;
             Height = height;
@@ -3942,6 +4109,7 @@ public partial class AudioVisualizer : Control
             ColorMain = colorMain;
             ColorSelected = colorSelected;
             ColorHigh = colorHigh;
+            ColorBackground = colorBackground;
             SelectionCount = selectionCount;
             SelectionHash = selectionHash;
         }
@@ -3960,6 +4128,7 @@ public partial class AudioVisualizer : Control
             ColorMain == other.ColorMain &&
             ColorSelected == other.ColorSelected &&
             ColorHigh == other.ColorHigh &&
+            ColorBackground == other.ColorBackground &&
             SelectionCount == other.SelectionCount &&
             SelectionHash == other.SelectionHash;
 
@@ -3971,15 +4140,15 @@ public partial class AudioVisualizer : Control
 
     private WaveformCacheKey BuildWaveformCacheKey(double waveformHeight, double anchorPixel, ref RenderContext renderCtx)
     {
-        // Classic style paints the selection as a clipped overlay at draw time (see
-        // DrawClassicSelectionOverlay), so its cached geometry does not depend on the selection
+        // The other styles paint the selection as a clipped overlay at draw time (see
+        // DrawWaveformSelectionOverlay), so its cached geometry does not depend on the selection
         // at all - keeping the selection times out of the key is what lets a waveform drag of a
         // selected line replay the cache instead of re-running the per-pixel build on every
         // pointer move (#13600). The fancy style bakes selection into per-column colors, so it
         // still keys (and rebuilds) on the selection.
         long selectionHash = 17;
         var selectionCount = 0;
-        if (WaveformDrawStyle != WaveformDrawStyle.Classic)
+        if (WaveformDrawStyle == WaveformDrawStyle.Fancy)
         {
             var selection = AllSelectedParagraphs;
             selectionCount = selection.Count;
@@ -4005,6 +4174,7 @@ public partial class AudioVisualizer : Control
             ToKeyColor(WaveformColor),
             ToKeyColor(WaveformSelectedColor),
             ToKeyColor(WaveformFancyHighColor),
+            WaveformDrawStyle == WaveformDrawStyle.Ribbon ? ToKeyColor(WaveformBackgroundColor) : 0,
             selectionCount,
             selectionHash);
     }
@@ -4028,7 +4198,7 @@ public partial class AudioVisualizer : Control
             }
         }
 
-        _waveformCacheDraws.Add((pen, geom));
+        _waveformCacheDraws.Add((null, pen, geom));
     }
 
     private static Geometry? BuildVerticalLineGeometry(List<FancyLine> lines)

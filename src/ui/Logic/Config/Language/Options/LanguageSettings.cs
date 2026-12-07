@@ -57,6 +57,7 @@ public class LanguageSettings
     public string SubtitleEditBoxPositionBelow { get; set; }
     public string SubtitleEditBoxPositionInline { get; set; }
     public string SubtitleEditBoxPositionAbove { get; set; }
+    public string ShowErrorsAndBookmarksPanel { get; set; }
     public string SubtitleGridLiveSpellCheck { get; set; }
     public string SubtitleGridCenterText { get; set; }
     public string SubtitleGridShowFormatting { get; set; }
@@ -133,6 +134,7 @@ public class LanguageSettings
     public string ColorTextTooWide { get; set; }
     public string ColorTextTooManyLines { get; set; }
     public string ColorTextTooManyLinesX { get; set; }
+    public string ColorTextAsterisk { get; set; }
     public string ColorCharactersPerSecond { get; set; }
     public string ColorWordsPerMinute { get; set; }
     public string ColorOverlap { get; set; }
@@ -307,6 +309,7 @@ public class LanguageSettings
     public string SubtitleSingleClickAction { get; set; }
     public string SubtitleDoubleClickAction { get; set; }
     public string SubtitleGridCenterSelectedRow { get; set; }
+    public string SubtitleGridCenterSelectedRowPosition { get; set; }
     public string CopyTextBlankLineBetweenSubtitles { get; set; }
     public string SaveAsBehavior { get; set; }
     public string FileChangedOutsideAction { get; set; }
@@ -474,6 +477,7 @@ public class LanguageSettings
         SubtitleEditBoxPositionBelow = "Text box below grid";
         SubtitleEditBoxPositionInline = "Inline editing in grid";
         SubtitleEditBoxPositionAbove = "Text box above grid";
+        ShowErrorsAndBookmarksPanel = "Show errors and bookmarks left of the subtitle grid";
         SubtitleGridLiveSpellCheck = "Live spell check in subtitle grid";
         SubtitleGridCenterText = "Center text in subtitle grid";
         SubtitleGridShowFormatting = "Show formatted (HTML/ASSA) text in subtitle grid";
@@ -550,6 +554,7 @@ public class LanguageSettings
         ColorTextTooWide = "Color text if too wide (pixels)";
         ColorTextTooManyLines = "Color text if more than 2 lines";
         ColorTextTooManyLinesX = "Color text if more than {0} lines";
+        ColorTextAsterisk = "Color text with asterisk (*)";
         ColorCharactersPerSecond = "Color characters/sec if too high";
         ColorWordsPerMinute = "Color words/min if too high";
         ColorOverlap = "Color time code overlap";
@@ -723,6 +728,7 @@ public class LanguageSettings
         SubtitleSingleClickAction = "Subtitle grid single-click action";
         SubtitleDoubleClickAction = "Subtitle grid double-click action";
         SubtitleGridCenterSelectedRow = "Subtitle grid, center when selecting prev/next row";
+        SubtitleGridCenterSelectedRowPosition = "Subtitle grid, centered row position (% from top, 50 = middle)";
         CopyTextBlankLineBetweenSubtitles = "Copy text, empty line between subtitles";
         SaveAsBehavior = "\"Save as\" behavior";
         FileChangedOutsideAction = "Subtitle file changed by another program";

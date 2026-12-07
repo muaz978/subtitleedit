@@ -3,6 +3,7 @@ using Nikse.SubtitleEdit.Core.Common.TextLengthCalculator;
 using Nikse.SubtitleEdit.Core.Forms.FixCommonErrors;
 using Nikse.SubtitleEdit.Core.SubtitleFormats;
 using Nikse.SubtitleEdit.Features.Main;
+using Nikse.SubtitleEdit.Features.Video.SpeechToText.OpenAiCompatible;
 using Nikse.SubtitleEdit.Logic.Config.Language;
 using Nikse.SubtitleEdit.UiLogic.Ocr;
 using System;
@@ -20,9 +21,9 @@ public class Se
 {
     internal const int CurrentMacOsFontMigrationVersion = 1;
     internal const int CurrentShortcutsMigrationVersion = 6;
-    internal const int CurrentLayoutMigrationVersion = 2;
+    internal const int CurrentLayoutMigrationVersion = 3;
 
-    public static string Version { get; set; } = "v5.5.0-beta17";
+    public static string Version { get; set; } = "v5.5.0-beta21";
 
     public SeGeneral General { get; set; } = new();
     public List<SeShortCut> Shortcuts { get; set; } = new();
@@ -894,8 +895,9 @@ public class Se
     private static void ApplyLoadedSettings(bool settingsFileExists)
     {
         MigrateMacOsFontSettings(Settings.Appearance, OperatingSystem.IsMacOS(), settingsFileExists);
-        MigrateLayoutNumber(Settings.General);
+        MigrateLayoutNumber(Settings.General, Settings.Appearance, Settings.Waveform);
         MigrateGridAlternatingRowColor(Settings.Appearance);
+        OpenAiSttModelRetirement.Migrate(Settings.Tools, DateTime.Today);
 
         UpdateLibSeSettings();
 
@@ -952,8 +954,13 @@ public class Se
     /// and "no video" moved on to 15 to stay last in the picker. The steps run in order, so a
     /// settings file from before version 1 goes 12 -> 14 -> 15.
     /// </para>
+    /// <para>
+    /// Version 3: layout 14 became the dubbing layout. Its quality control panel and track rows
+    /// are settings now, so someone on the old layout 14 goes to layout 1 with both switched on -
+    /// the same panes in nearly the same places.
+    /// </para>
     /// </summary>
-    internal static void MigrateLayoutNumber(SeGeneral general)
+    internal static void MigrateLayoutNumber(SeGeneral general, SeAppearance? appearance = null, SeWaveform? waveform = null)
     {
         var version = general.LayoutMigrationVersion.GetValueOrDefault();
         if (version >= CurrentLayoutMigrationVersion)
@@ -969,6 +976,19 @@ public class Se
         if (version < 2 && general.LayoutNumber == 14)
         {
             general.LayoutNumber = 15;
+        }
+        else if (version < 3 && general.LayoutNumber == 14)
+        {
+            general.LayoutNumber = 1;
+            if (appearance != null)
+            {
+                appearance.ShowErrorsAndBookmarksPanel = true;
+            }
+
+            if (waveform != null)
+            {
+                waveform.ShowTimelineTracks = true;
+            }
         }
 
         general.LayoutMigrationVersion = CurrentLayoutMigrationVersion;

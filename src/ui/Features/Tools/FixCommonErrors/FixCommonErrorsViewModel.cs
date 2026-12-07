@@ -163,7 +163,7 @@ public partial class FixCommonErrorsViewModel : ObservableObject, IFixCallbacks
         Configuration.Settings.General.SubtitleOptimalCharactersPerSeconds = Se.Settings.General.SubtitleOptimalCharactersPerSeconds;
         Configuration.Settings.General.MinimumMillisecondsBetweenLines = Se.Settings.General.MinimumBetweenLines.GetMilliseconds();
 
-        InitStep1(languageCode, subtitle);
+        InitStep1(subtitle);
         LoadProfiles();
         TryToGuessUnknownWords = Se.Settings.Tools.FixCommonErrors.TryToGuessUnknownWords;
         SelectedProfile = Profiles.FirstOrDefault(p => p.Name == Se.Settings.Tools.FixCommonErrors.LastProfileName) ?? Profiles.FirstOrDefault();
@@ -662,6 +662,13 @@ public partial class FixCommonErrorsViewModel : ObservableObject, IFixCallbacks
         if (value != null)
         {
             Language = value.Code.TwoLetterISOLanguageName;
+            ApplyRuleFilter();
+            UpdateRulesEnabledText();
+
+            if (!IsStepOne)
+            {
+                _ = DoRefreshFixes();
+            }
         }
     }
 
@@ -676,6 +683,33 @@ public partial class FixCommonErrorsViewModel : ObservableObject, IFixCallbacks
         {
             vm.Paragraph.Text = vm.Text;
             UpdateSubtitleTextInfo(vm);
+        }
+        else if (e.PropertyName == nameof(SubtitleLineViewModel.StartTime))
+        {
+            vm.Paragraph.StartTime.TotalMilliseconds = vm.StartTime.TotalMilliseconds;
+        }
+        else if (e.PropertyName == nameof(SubtitleLineViewModel.EndTime))
+        {
+            vm.Paragraph.EndTime.TotalMilliseconds = vm.EndTime.TotalMilliseconds;
+        }
+    }
+
+    // The edit box's break buttons, like the main window's - they act on the selected line only.
+    [RelayCommand]
+    private void AutoBreak()
+    {
+        if (SelectedParagraph is { } line)
+        {
+            line.Text = Utilities.AutoBreakLine(line.Text ?? string.Empty, Language);
+        }
+    }
+
+    [RelayCommand]
+    private void Unbreak()
+    {
+        if (SelectedParagraph is { } line)
+        {
+            line.Text = Utilities.UnbreakLine(line.Text ?? string.Empty);
         }
     }
 
@@ -833,7 +867,7 @@ public partial class FixCommonErrorsViewModel : ObservableObject, IFixCallbacks
             ? (IEnumerable<FixRuleDisplayItem>)SelectedProfile.AllFixRules // full set - FixRules may be search-filtered
             : SelectedProfile.FixRules;
         var selectedRules = profileRules
-            .Where(f => f.IsSelected)
+            .Where(f => f.IsSelected && IsRuleApplicable(f, Language))
             .OrderBy(f => canonicalOrder.TryGetValue(f.FixCommonErrorFunctionName, out var order) ? order : int.MaxValue)
             .ToList(); // OrderBy is stable, so unknown rules keep their relative order at the end
 
@@ -855,46 +889,47 @@ public partial class FixCommonErrorsViewModel : ObservableObject, IFixCallbacks
         RebuildFixChips();
     }
 
-    private void InitStep1(string languageCode, Subtitle subtitle)
+    private void InitStep1(Subtitle subtitle)
     {
         FixedSubtitle = new Subtitle(subtitle, false);
 
         Se.ApplyContinuationStyleToLibSe();
 
-        _allFixRules = MakeDefaultRules();
-
-        if (Configuration.Settings.General.ContinuationStyle == ContinuationStyle.None)
-        {
-            _allFixRules.Add(
-                new FixRuleDisplayItem(_language.FixEllipsesStart, _language.FixEllipsesStartExample, 1,
-                    true, nameof(FixEllipsesStart)));
-        }
-
-        if (languageCode == "en")
-        {
-            _allFixRules.Add(new FixRuleDisplayItem(_language.FixLowercaseIToUppercaseI,
-                _language.FixLowercaseIToUppercaseIExample, 1, true, nameof(FixAloneLowercaseIToUppercaseI)));
-        }
-
-        if (languageCode == "tr")
-        {
-            _allFixRules.Add(new FixRuleDisplayItem(_language.FixTurkishAnsi,
-                "Ý > İ, Ð > Ğ, Þ > Ş, ý > ı, ð > ğ, þ > ş", 1, true, nameof(FixTurkishAnsiToUnicode)));
-        }
-
-        if (languageCode == "da")
-        {
-            _allFixRules.Add(new FixRuleDisplayItem(_language.FixDanishLetterI,
-                "Jeg synes i er søde. -> Jeg synes I er søde.", 1, true, nameof(FixDanishLetterI)));
-        }
-
-        if (languageCode == "es")
-        {
-            _allFixRules.Add(new FixRuleDisplayItem(_language.FixSpanishInvertedQuestionAndExclamationMarks,
-                "Hablas bien castellano? -> ¿Hablas bien castellano?", 1, true,
-                nameof(FixSpanishInvertedQuestionAndExclamationMarks)));
-        }
+        // Keep language-specific rules in the profile so switching languages preserves their check state.
+        _allFixRules = MakeRules();
     }
+
+    internal static List<FixRuleDisplayItem> MakeRules(string? languageCode = null)
+    {
+        var language = Se.Language.Tools.FixCommonErrors;
+        var rules = MakeDefaultRules();
+        rules.AddRange(new FixRuleDisplayItem[]
+        {
+            new(language.FixEllipsesStart, language.FixEllipsesStartExample, 1, true, nameof(FixEllipsesStart)),
+            new(language.FixLowercaseIToUppercaseI, language.FixLowercaseIToUppercaseIExample, 1, true,
+                nameof(FixAloneLowercaseIToUppercaseI)),
+            new(language.FixTurkishAnsi, "Ý > İ, Ð > Ğ, Þ > Ş, ý > ı, ð > ğ, þ > ş", 1, true,
+                nameof(FixTurkishAnsiToUnicode)),
+            new(language.FixDanishLetterI, "Jeg synes i er søde. -> Jeg synes I er søde.", 1, true,
+                nameof(FixDanishLetterI)),
+            new(language.FixSpanishInvertedQuestionAndExclamationMarks,
+                "Hablas bien castellano? -> ¿Hablas bien castellano?", 1, true,
+                nameof(FixSpanishInvertedQuestionAndExclamationMarks)),
+        }.Where(rule => languageCode == null || IsRuleApplicable(rule, languageCode)));
+
+        return rules;
+    }
+
+    internal static bool IsRuleApplicable(FixRuleDisplayItem rule, string languageCode) =>
+        rule.FixCommonErrorFunctionName switch
+        {
+            nameof(FixEllipsesStart) => Configuration.Settings.General.ContinuationStyle == ContinuationStyle.None,
+            nameof(FixAloneLowercaseIToUppercaseI) => languageCode == "en",
+            nameof(FixTurkishAnsiToUnicode) => languageCode == "tr",
+            nameof(FixDanishLetterI) => languageCode == "da",
+            nameof(FixSpanishInvertedQuestionAndExclamationMarks) => languageCode == "es",
+            _ => true,
+        };
 
     public static List<FixRuleDisplayItem> MakeDefaultRules()
     {
@@ -1109,7 +1144,8 @@ public partial class FixCommonErrorsViewModel : ObservableObject, IFixCallbacks
     private void UpdateRulesEnabledText()
     {
         var rules = _watchedProfile?.AllFixRules ?? [];
-        RulesEnabledText = string.Format(Se.Language.Tools.FixCommonErrors.RulesEnabledXOfY, rules.Count(rule => rule.IsSelected), rules.Count);
+        var applicable = rules.Where(rule => IsRuleApplicable(rule, Language)).ToList();
+        RulesEnabledText = string.Format(Se.Language.Tools.FixCommonErrors.RulesEnabledXOfY, applicable.Count(rule => rule.IsSelected), applicable.Count);
     }
 
     /// <summary>
@@ -1133,9 +1169,8 @@ public partial class FixCommonErrorsViewModel : ObservableObject, IFixCallbacks
         SyncDisplayOrder(profile);
 
         var search = SearchText?.Trim() ?? string.Empty;
-        var matches = search.Length == 0
-            ? profile.AllFixRules
-            : profile.AllFixRules.Where(rule => rule.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+        var matches = profile.AllFixRules.Where(rule => IsRuleApplicable(rule, Language) &&
+            (search.Length == 0 || rule.Name.Contains(search, StringComparison.OrdinalIgnoreCase))).ToList();
 
         if (matches.Count == profile.FixRules.Count && matches.SequenceEqual(profile.FixRules))
         {

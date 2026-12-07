@@ -61,6 +61,12 @@ public class SeAppearance
     public bool SubtitleTextBoxLiveSpellCheck { get; set; }
     public bool ShowHints { get; set; }
     public bool GridCompactMode { get; set; }
+
+    /// <summary>
+    /// Shows the errors and bookmarks panel left of the subtitle grid in every layout (it was
+    /// layout 14's quality control panel before that became the dubbing layout).
+    /// </summary>
+    public bool ShowErrorsAndBookmarksPanel { get; set; }
     public string BookmarkColor { get; set; }
     public string BookmarkColor2 { get; set; }
     public string BookmarkColor3 { get; set; }
