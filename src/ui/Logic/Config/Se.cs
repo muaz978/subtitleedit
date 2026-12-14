@@ -23,7 +23,7 @@ public class Se
     internal const int CurrentShortcutsMigrationVersion = 6;
     internal const int CurrentLayoutMigrationVersion = 3;
 
-    public static string Version { get; set; } = "v5.5.0-beta21";
+    public static string Version { get; set; } = "v5.5.0-rc5";
 
     public SeGeneral General { get; set; } = new();
     public List<SeShortCut> Shortcuts { get; set; } = new();
@@ -566,8 +566,11 @@ public class Se
     {
         MigrateShortcuts();
 
-        var defaults = ShortcutsMain.GetDefaultShortcuts(vm);
+        AddMissingShortcutDefaults(ShortcutsMain.GetDefaultShortcuts(vm));
+    }
 
+    internal void AddMissingShortcutDefaults(List<SeShortCut> defaults)
+    {
         if (Shortcuts.Count == 0)
         {
             Shortcuts = defaults;
@@ -577,11 +580,33 @@ public class Se
         var existing = new HashSet<string>(Shortcuts.Select(s => s.ActionName), StringComparer.Ordinal);
         foreach (var def in defaults)
         {
-            if (!existing.Contains(def.ActionName))
+            if (existing.Contains(def.ActionName))
             {
-                Shortcuts.Add(def);
+                continue;
             }
+
+            // New desktop defaults must not take a key the user already assigned, even
+            // if the stored binding uses an older modifier or punctuation token.
+            if ((ShortcutsMain.IsLinuxDesktopDefault(def.ActionName) || def.ActionName == nameof(MainViewModel.ShowTwoPointSyncCommand)) &&
+                Shortcuts.Any(shortcut => MatchesShortcutChord(shortcut.Keys, def.Keys)))
+            {
+                continue;
+            }
+
+            Shortcuts.Add(def);
         }
+    }
+
+    private static bool MatchesShortcutChord(List<string> storedKeys, List<string> defaultKeys)
+    {
+        if (storedKeys.Count != defaultKeys.Count)
+        {
+            return false;
+        }
+
+        var keys = new List<string>(storedKeys);
+        ShortcutManager.MigrateLegacyOemKeys(keys);
+        return string.Equals(ShortcutsMain.MakeChordKey(keys), ShortcutsMain.MakeChordKey(defaultKeys), StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -895,6 +920,7 @@ public class Se
     private static void ApplyLoadedSettings(bool settingsFileExists)
     {
         MigrateMacOsFontSettings(Settings.Appearance, OperatingSystem.IsMacOS(), settingsFileExists);
+        MigrateMacOsVideoPlayer(Settings.Video, OperatingSystem.IsMacOS());
         MigrateLayoutNumber(Settings.General, Settings.Appearance, Settings.Waveform);
         MigrateGridAlternatingRowColor(Settings.Appearance);
         OpenAiSttModelRetirement.Migrate(Settings.Tools, DateTime.Today);
@@ -907,6 +933,23 @@ public class Se
         Configuration.Settings.SubtitleSettings.EbuStlTeletextUseBox = Settings.File.EbuSaveOptions.TeletextUseBox;
         Configuration.Settings.SubtitleSettings.EbuStlTeletextUseDoubleHeight = Settings.File.EbuSaveOptions.TeletextUseDoubleHeight;
         ApplyStartupOnlyDCinemaSettings();
+    }
+
+    internal static void MigrateMacOsVideoPlayer(SeVideo video, bool isMacOs)
+    {
+        if (!isMacOs || video.MacOsMetalMigrationApplied)
+        {
+            return;
+        }
+
+        // Older settings stored the OpenGL default just like an explicit selection.
+        if (string.Equals(video.VideoPlayer, VideoPlayerName.MpvOpenGl, StringComparison.OrdinalIgnoreCase))
+        {
+            video.VideoPlayer = VideoPlayerName.MpvMetal;
+        }
+
+        // Mark every macOS profile so a later switch back to OpenGL sticks.
+        video.MacOsMetalMigrationApplied = true;
     }
 
     internal static void MigrateMacOsFontSettings(SeAppearance appearance, bool isMacOs, bool isLegacySettings)
@@ -1422,6 +1465,8 @@ public class Se
 
 
         Configuration.Settings.Tools.AutoTranslateDelaySeconds = (int)Math.Round(Settings.AutoTranslate.RequestDelaySeconds, MidpointRounding.AwayFromZero);
+        Configuration.Settings.Tools.AutoTranslateRetryCount = Math.Max(0, Settings.AutoTranslate.RetryCount);
+        Configuration.Settings.Tools.AutoTranslateRetryDelaySeconds = Math.Max(0, Settings.AutoTranslate.RetryDelaySeconds);
         Configuration.Settings.Tools.AutoTranslateKeepMusicLines = Settings.AutoTranslate.KeepMusicLinesUntranslated;
         if (Settings.AutoTranslate.RequestMaxBytes > 0)
         {
@@ -1457,6 +1502,7 @@ public class Se
         ss.WebVttUseXTimestampMap = Settings.Formats.WebVttUseXTimestampMap;
         ss.WebVttUseMultipleXTimestampMap = Settings.Formats.WebVttUseMultipleXTimestampMap;
         ss.WebVttMergeLinesWithSameText = Settings.Formats.WebVttMergeLinesWithSameText;
+        ss.WebVttMergeCuesWithIdenticalTimeCodes = Settings.Formats.WebVttMergeCuesWithIdenticalTimeCodes;
         ss.WebVttDoNoMergeTags = Settings.Formats.WebVttDoNoMergeTags;
         ss.WebVttCueAn1 = Settings.Formats.WebVttCueAn1 ?? string.Empty;
         ss.WebVttCueAn2 = Settings.Formats.WebVttCueAn2 ?? string.Empty;
@@ -1562,13 +1608,28 @@ public class Se
         g.SubtitleMinimumDisplayMilliseconds = profile.SubtitleMinimumDisplayMilliseconds;
         g.SubtitleMaximumDisplayMilliseconds = profile.SubtitleMaximumDisplayMilliseconds;
         g.MinimumBetweenLines.Milliseconds = profile.MinimumMillisecondsBetweenLines;
-        g.MinimumBetweenLines.Frames = SubtitleFormat.MillisecondsToFrames(profile.MinimumMillisecondsBetweenLines);
+        g.MinimumBetweenLines.Frames = profile.GetMinimumFramesBetweenLines();
         g.MaxNumberOfLines = profile.MaxNumberOfLines;
         g.UnbreakLinesShorterThan = profile.MergeLinesShorterThan;
         g.DialogStyle = profile.DialogStyle.ToString();
         g.ContinuationStyle = profile.ContinuationStyle.ToString();
         g.CpsLineLengthStrategy = profile.CpsLineLengthStrategy;
         g.CustomContinuationStyle = new CustomContinuationStyle(profile.CustomContinuationStyle);
+    }
+
+    /// <summary>
+    /// The minimum gap is kept both in milliseconds and in frames, and the time code mode picks
+    /// which one is used. When the mode changes, the new mode's value is recalculated from the
+    /// old one - for the active rules and for every rule profile.
+    /// </summary>
+    public static void RecalculateMinimumGapForTimeCodeMode(bool frameMode)
+    {
+        var g = Settings.General;
+        g.MinimumBetweenLines.RecalculateForTimeCodeMode(frameMode);
+        foreach (var profile in g.Profiles)
+        {
+            profile.RecalculateMinimumGapForTimeCodeMode(frameMode);
+        }
     }
 
     /// <summary>

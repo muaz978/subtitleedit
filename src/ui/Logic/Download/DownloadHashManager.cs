@@ -565,7 +565,7 @@ public static class DownloadHashManager
             // CrispASR — https://github.com/CrispStrobe/CrispASR/releases
             // Index 0 must match whatever version CrispAsrDownloadService.cs is pinned to,
             // otherwise users will be prompted to "update" to the same version they just got.
-            // That is v0.8.42 for every key.
+            // That is v0.8.59 for every key.
             // v0.8.26 is absent throughout: its Linux legs never built and SE never pinned it.
             // v0.8.33 is absent from the four Linux CUDA lists alone: upstream's v0.8.33 release
             // run failed both build-linux-x86_64-cuda jobs and published neither tarball, so
@@ -574,7 +574,10 @@ public static class DownloadHashManager
             // (CrispStrobe/CrispASR#339, repaired in v0.8.28).
             [CrispAsr.WindowsCuda] = new[]
             {
-                "8ca35d7ab7e8db816954747e267f78fe7734f1c4d5757b97c13303b7bf33174a", // v0.8.56 (current download URL)
+                "ad27af31e45de64c5511e78d7587872bb6a72196c0866f22dd6a7bcdb79aefed", // v0.8.59 (current download URL)
+                "633faeedc4b4d32c603e9af98279ad789284062970ae81833f62e16aafd63c1b", // v0.8.58
+                "4b05f79318c5938f476ff850b4493b21ea30dd1200d9fc4ff2c0a857d004df6a", // v0.8.57
+                "8ca35d7ab7e8db816954747e267f78fe7734f1c4d5757b97c13303b7bf33174a", // v0.8.56
                 "1ffe6eea9b1705f4585bd47fda83996a416e6918baac6f91bb2cd20350eb77a2", // v0.8.55
                 "9506a83dabedd9e702922f01aefc18c63c4c6ac4aa8002a73e89d23939446ef4", // v0.8.54
                 "d1ec290f2c077706aa5fde7337fcedc618744622b035b9dc7a2be7cae7bc4293", // v0.8.53
@@ -638,7 +641,10 @@ public static class DownloadHashManager
             // rather than replacing it, so this list starts at v0.8.31. Archive hashes.
             [CrispAsr.WindowsCuda13] = new[]
             {
-                "bec09e344d24d43a1ef60ae9ac51c050e7aec01bcce6f01e1bee978e177e4f19", // v0.8.56 (current download URL)
+                "4339818df9d3cd98a54438a54c84f6fc71f35ec37c82f75963eb1e8b787c612d", // v0.8.59 (current download URL)
+                "c56e764c772b24c788214020f56d28d389b1bf7da3e5dd95258678cbe0f9f600", // v0.8.58
+                "9f9f15195794cb9b284bac6d5d0ea7b3e10bcd0d3a8d01d477de0c34625e844c", // v0.8.57
+                "bec09e344d24d43a1ef60ae9ac51c050e7aec01bcce6f01e1bee978e177e4f19", // v0.8.56
                 "55110590ae8d32a973ad04b7096884f3eb958e73aa6171ad14481c31c3549c92", // v0.8.55
                 "38bcabd2139c83b9264272a4120309529f15cbebf7d55cbf91ba6064df7676e1", // v0.8.54
                 "c56c1dc6777308f3f8edb56db8f82fdfeaa48d0f7fcb8ee449d41af62ab5c2d2", // v0.8.53
@@ -660,7 +666,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.WindowsVulkan] = new[]
             {
-                "23e3e6902d8b928098e95b99706a17943192c31cc9c6246befa7e9e5da403d33", // v0.8.56 (current download URL)
+                "08c555326f17cef477829241e02f81687072869ec77db4f99964fef4daf93392", // v0.8.59 (current download URL)
+                "cdace76940ead94b0a44eae2ab36123dd8705f493f6003ac7e82e88cb0796c11", // v0.8.58
+                "71170db79c9d0e42f1d652a98eabca19198e5eaceb517201437c9d28a38db568", // v0.8.57
+                "23e3e6902d8b928098e95b99706a17943192c31cc9c6246befa7e9e5da403d33", // v0.8.56
                 "17c49ce37de0eedb8aa5077564fd29ec5f789c440057c3126cbe09bf7dd88c33", // v0.8.55
                 "a05f479cf27842d053b2ba416a537fc0fee830dade1fdd94c4f7688f3c7685ef", // v0.8.54
                 "25b9a1e450f0831a887f5af19e51ad190514635e888e348f9039f15d08f5f57e", // v0.8.53
@@ -722,7 +731,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.WindowsCpu] = new[]
             {
-                "a32576b7985dd98b6c05b815dc8e4976c8254393bd25c26c3954228e8042432f", // v0.8.56 (current download URL)
+                "e1e5ecb3e3bf11abedc8480a55238b98b39b2b9cf9cc60916dd550e4108a27dd", // v0.8.59 (current download URL)
+                "f106a1a8a776df11e1515008fde40eb0543f277872068ae2bd97657ebbf92de9", // v0.8.58
+                "08beddf6eb2fed9e4c099211945e0ddb591c16b8825edee46b664a2b2d04807e", // v0.8.57
+                "a32576b7985dd98b6c05b815dc8e4976c8254393bd25c26c3954228e8042432f", // v0.8.56
                 "f3b9643b7874e66cd366cda81d37d101677f18ab6e3a3255ff65dae19a439740", // v0.8.55
                 "7bfb1f91babc278032235b9210c2b867f6968152b70a9eccc615db488a8a6c1e", // v0.8.54
                 "6dbb713c537248d76dde3384f0f62676ff275248774e93dbb7281f655c2e5db5", // v0.8.53
@@ -777,7 +789,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.WindowsCpuLegacy] = new[]
             {
-                "9fbc77f0aead2087fc23d07f95aa4ad170b99f4936622dd83f59b5bdce244285", // v0.8.56 (current download URL)
+                "6baa70077c3ce9c2314f125dff9752bbeb2ecb1c2cdbbb17005f4d62b318ac77", // v0.8.59 (current download URL)
+                "a286018ba8a892cdc4d280b3a006c88933c4efb1f4f1c63f5138e873facea030", // v0.8.58
+                "58bc5caa5c41ebb96d5ef6ec34777b071882e203669b501acc0d445ea3f12e01", // v0.8.57
+                "9fbc77f0aead2087fc23d07f95aa4ad170b99f4936622dd83f59b5bdce244285", // v0.8.56
                 "38da2792bb8afd36b7b0eea568bd33f36c42ee3d2736ff0334e06c36316d4527", // v0.8.55
                 "0c2c7968e0a35d5919707933dfed2e334d94f371dd451556f74ee3ee1e29234d", // v0.8.54
                 "f02ac73a57216285fdbc1bf95c047f384591bc6fad2e6a896e238109ac64ac14", // v0.8.53
@@ -838,7 +853,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.MacOsX64] = new[]
             {
-                "31fa49a0380bf919d5fb3ed216a7c0285ee2dd9d8936e4d98bea60888b54b377", // v0.8.56 (current download URL)
+                "f3ff75a56541c6eb52e3d388eb2149d4f30bdc60cb8005d50beec6fe37e932fe", // v0.8.59 (current download URL)
+                "ca6f608bb2d97ddae27e04e903469410c590ace2b731d9183ad8db0a63940d6a", // v0.8.58
+                "28702f6b1f13306506a534049d7ee792fabd0ee6bef3f0e90860af4d9dd28759", // v0.8.57
+                "31fa49a0380bf919d5fb3ed216a7c0285ee2dd9d8936e4d98bea60888b54b377", // v0.8.56
                 "a2378f2631cdb06f397dc9692d0556c217470950b839f24d9d519af8830e14a1", // v0.8.55
                 "b1f263696566de64f1a8d36ae4014acf8dcb2c6376431d0cb30a011d7bd7c5c6", // v0.8.54
                 "31d9ffa491d7a7911756fd24a716f65bfa1ca894e9e0c53e2bf61ff0170c1e0a", // v0.8.53
@@ -863,7 +881,10 @@ public static class DownloadHashManager
             // Intel Macs without AVX2/FMA and x64 under Rosetta; upstream split this archive off in v0.8.40.
             [CrispAsr.MacOsX64Legacy] = new[]
             {
-                "3b2c14ce1c9cd85ac25106b0dbea2b7aafbed8001ffb35c0718151d3a18003d8", // v0.8.56 (current download URL)
+                "2748f9065651b60ab3ad1cdb9986d7ec7d2fc514fcfbc88b9745d53009581c1f", // v0.8.59 (current download URL)
+                "11ba27b8e7d164fce5c794ff99ab1f967cef1e4ee0775ca5d75cbb1ce8b6444c", // v0.8.58
+                "3a0806c5fd77b5f2d73189ee02af70a12e17f3f71688f26b896612a2a7fc706e", // v0.8.57
+                "3b2c14ce1c9cd85ac25106b0dbea2b7aafbed8001ffb35c0718151d3a18003d8", // v0.8.56
                 "fd25b6c2948217c469649268cfa649669d6e5954747ea3aeb907c0f9e6e2caa4", // v0.8.55
                 "b8fccdd8ba078216e909c00c6114fdf73f26eff59ee476e91bb1a114cc40bb83", // v0.8.54
                 "c4dfdb7ea2772c6d3373d4b5b58e7c0ba5e9065471bac4b42fa9389b532255d6", // v0.8.53
@@ -877,7 +898,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.MacOs] = new[]
             {
-                "c4618d64654ad7fdeb439e4bb107d0f4e5d9587d7b321e454b3c645d64fe7cb0", // v0.8.56 (current download URL)
+                "11667a7e1e139fd69e91660754e5c5d1429dd99deafaf52e7cc9559637dfe60d", // v0.8.59 (current download URL)
+                "e3541b0fa1ed98a71fefc00138e243e2dc4e67bc112d67f85e5c0b4ac0a54008", // v0.8.58
+                "f2a9e7a78eb6bf75182b59f8a25ffb8969096eb107c29d6f39f7a407c6b54e8d", // v0.8.57
+                "c4618d64654ad7fdeb439e4bb107d0f4e5d9587d7b321e454b3c645d64fe7cb0", // v0.8.56
                 "b828cf1065ab1c4196b595ac04b5cf2f5bffe3edebaf629f0637d433407a1b18", // v0.8.55
                 "3d03315456dec8561d57295464d221dda856ae8b87357bfa600aca6945bcab65", // v0.8.54
                 "ad887a6247d83f3f26795ccdbfc401cd018e4af69932fec9c1f78f68ddfd08af", // v0.8.53
@@ -939,7 +963,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.Linux] = new[]
             {
-                "d753528f250c7b17194067caa76b086fbed42331d7c06628671cf25be9155107", // v0.8.56 (current download URL)
+                "14c0c17a2a67f2048b03f049451908dc4badc47ba4871dfa41b0c8ac91177900", // v0.8.59 (current download URL)
+                "aae26dc8092ebd81e37665baef6ddd8f8b405d3f5223d8a6c35b19fcebe59baf", // v0.8.58
+                "fbe7f34ce647eb0c76e020bc2295c37d17ae8f166a3a9f009c16877aaec838d4", // v0.8.57
+                "d753528f250c7b17194067caa76b086fbed42331d7c06628671cf25be9155107", // v0.8.56
                 "93fae68ebd8d22e705447ce01d4953003628ec6b42fddf446ea6892a9c6899ed", // v0.8.55
                 "a5612bca2dbb096b81972f573ec024a5944d3a63fc18ccd2d9a8489758ddb6f1", // v0.8.54
                 "3396d49473642d1097b667270b54125279bdca740b735e15c3c96c1b32f787c0", // v0.8.53
@@ -1001,7 +1028,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.LinuxCuda] = new[]
             {
-                "b23afd4ecf376ec1b4011197483e20b1d45170aece5418fd6a75079c7996ed64", // v0.8.56 (current download URL)
+                "d5d4a9f9250bd96750a46d413ef3593a16ccd359d8e9e8a4fbbdb9df3c3a0415", // v0.8.59 (current download URL)
+                "43dfc055a184fa320acd4d0a189ce8ab6d871a13d3f1cf91e32ba4e46f3d44a9", // v0.8.58
+                "b2a7798c8c4215c3c69fbea1a3680c4bd41dbc3523c554e006a8af2dfc3a711b", // v0.8.57
+                "b23afd4ecf376ec1b4011197483e20b1d45170aece5418fd6a75079c7996ed64", // v0.8.56
                 "e731f76acf13303a18c4dd9939b1c63f97700621fcc1c0741d03f971938b02e1", // v0.8.55
                 "b1bf954536bab1059c3c1bb035f2e269935dd64790b41f88abad7d3101b75272", // v0.8.54
                 "c7dcfbb9af470c654a8334982aa3b70b6a8b605c9d1bc6975dbc68f73ba94985", // v0.8.53
@@ -1053,7 +1083,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.LinuxCuda13] = new[]
             {
-                "e982fddf0442f10114f50e54754d26088bc95fc8bab112249a13eb66e713514d", // v0.8.56 (current download URL)
+                "6623926bbd72a8a702d3861aec716e1917791162acfd65b4c2d74298ac1436a7", // v0.8.59 (current download URL)
+                "11e6eb147179ec49028dd99406ad32f23126c13365625af0e0425faf5a7926b7", // v0.8.58
+                "5ca80bb806a99a6de372701625466b38efa67a14af3f33e778cb02e863945919", // v0.8.57
+                "e982fddf0442f10114f50e54754d26088bc95fc8bab112249a13eb66e713514d", // v0.8.56
                 "22f7d3107dccb36d08f9950ae37801e78d3845dd9ec8493accfcc727ec685092", // v0.8.55
                 "1d34480226de17e3505756f14f0d34e08a8292cffc449cb4f5b8e0ae6624c5e1", // v0.8.54
                 "fdf20efeae0916bcd4dfcf6638d00af06cab36a761d44c6c3ca867b241f177ae", // v0.8.53
@@ -1082,7 +1115,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.LinuxVulkan] = new[]
             {
-                "bd9fe4a8a573c90cb0733e484afe261a99c01e0c59f7461430d4ef85210c210c", // v0.8.56 (current download URL)
+                "a2dc289ef5ef0bb807c19d5885b1afefb0f4bc6e3e715b2f7d9e9ecc14e748aa", // v0.8.59 (current download URL)
+                "abc22c8562ec3143c49c9fae9997d9a97efc259e81a971311fdd79452c9553f0", // v0.8.58
+                "91b77cb22ad0f9a5a6ec292655525c7a0181dbc8c192957a5655279217ef0f60", // v0.8.57
+                "bd9fe4a8a573c90cb0733e484afe261a99c01e0c59f7461430d4ef85210c210c", // v0.8.56
                 "383e09a387601016daf75024ccb9f891c55e4bb5c5c2c24d2549c0cb08726976", // v0.8.55
                 "a34b05b39e3b4ae6e83f30c3c64dc486b6f9363d971dcfc3f1bfdddad5ba55ab", // v0.8.54
                 "0992449c05b6dd1fc38351b171d510912d4c48037f934995ca8015fbaaad4f67", // v0.8.53
@@ -1112,7 +1148,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.LinuxHip] = new[]
             {
-                "5e9752d6cf67cabdbdbd255f7367f209ae26b55b8ed1e4f7a1920e53b5fe346b", // v0.8.56 (current download URL)
+                "2c276dab44ba4f5e2b639723c420984484be0e96038adeddbacc1679e22bb0ea", // v0.8.59 (current download URL)
+                "ac884b3460b9917153edf0a60b9cee650044973b45e8428e3cbc620a742e09b3", // v0.8.58
+                "1d7d71aa99fd38cc909e31e17e31c8eaa2d1980988742607593160fc0322e47a", // v0.8.57
+                "5e9752d6cf67cabdbdbd255f7367f209ae26b55b8ed1e4f7a1920e53b5fe346b", // v0.8.56
                 "4338168ca482c869ad314d1423079f73beb71881a2bd0963e9f99c2ecf45113d", // v0.8.55
                 "95a382d55031538c19227c6a5357c6eb4852ff4cb3cdf212c39294df19b1200d", // v0.8.54
                 "4da1d9e9d7a1af55b0deeb1396e4e522659eb907f231cddc7cca1859529eeacb", // v0.8.53
@@ -1141,7 +1180,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.LinuxArm] = new[]
             {
-                "e4d5789a2f444a247c4ee3b636a3cbd11ffef084bd1e87cfa404e8d07a9688f2", // v0.8.56 (current download URL)
+                "8574d95e7123f062202012d44203a26bac887f4a75d8a2bf856526a24a8c77b5", // v0.8.59 (current download URL)
+                "fa9369b77fa5bbe5f5c3610d6767bef5cf286c6eeb70ed97202f9f3024f7f2a6", // v0.8.58
+                "d4fd9a8e3dc8e3e7901ae8c456fe04681b4c2185f70285692902b7e22c31cb22", // v0.8.57
+                "e4d5789a2f444a247c4ee3b636a3cbd11ffef084bd1e87cfa404e8d07a9688f2", // v0.8.56
                 "9d70561bb67d6ff2e6922ea4ebc871b1951e3ede353c44b78a34cd1e1f801697", // v0.8.55
                 "550ea0bd2bcd8cc57d4cb8defb76436bf7bba803a468b2f56c3a9b662159bc6a", // v0.8.54
                 "a79c587b1c8cb8e006e52cfc804a640cdca942c0055f43c34fb615a94ec687c2", // v0.8.53
@@ -1530,7 +1572,10 @@ public static class DownloadHashManager
             // SHA-256 of crispasr.exe / crispasr extracted from each archive above.
             [CrispAsr.WindowsCudaExecutable] = new[]
             {
-                "ccb71595b3db2ee19cafdf86e8eb7d6f720f301d2ce916eae60ca2dc463681fd", // v0.8.56 (current download URL)
+                "fa7c1e495e698d907580b09c1a80c927e42e44b1424d52318ce3feba1d92fe94", // v0.8.59 (current download URL)
+                "f691856383e283cf633a8d6e41b05bde7edcea9c95bdabd8c7915e0b41d9e538", // v0.8.58
+                "d2c315ca1144415d045a45703a53dcf65697b87ab6eb27c01d66bc67a6071cb9", // v0.8.57
+                "ccb71595b3db2ee19cafdf86e8eb7d6f720f301d2ce916eae60ca2dc463681fd", // v0.8.56
                 "9b768855dabc5cb92736a2883f3ea9605e4cad02f99aeae189ef04e15269e71e", // v0.8.55
                 "8f771ac1705329d8642db0136338a6c0943073270ffed9ae9546d27189dd08e8", // v0.8.54
                 "cd2bba03288d5ed87e948aee367471eb13cc1122a6edf180302e0bb178e70cc9", // v0.8.53
@@ -1579,7 +1624,10 @@ public static class DownloadHashManager
             // rather than replacing it, so this list starts at v0.8.31. Executable hashes.
             [CrispAsr.WindowsCuda13Executable] = new[]
             {
-                "daa931774ea5cde6f0e1effcd121266ce1d762844a2c7598afddd88a97c35152", // v0.8.56 (current download URL)
+                "cb6df4d8e4b63d7de1581f602835d61a68cd53281a9d0d58657b2beea5f9fb70", // v0.8.59 (current download URL)
+                "ddb9248e169450c36c9e61481945b3e959420c12bc726e3d977517792c024bda", // v0.8.58
+                "9557a1c52691461270e4dec86e783dbdbf7b52682c037cabb193c179a0558358", // v0.8.57
+                "daa931774ea5cde6f0e1effcd121266ce1d762844a2c7598afddd88a97c35152", // v0.8.56
                 "627dbf650b34912d5abb2c7221c33d8281a6cdbefcfc7b2bc083b03fbd6d9286", // v0.8.55
                 "fdf5fe18e54baa417475ff8cae51c1228a634a46ca0706a4e04fb397ce4855df", // v0.8.54
                 "04e9928378722250b0a5b800f39220bfa613ad0a13522e2c43a13085753eb868", // v0.8.53
@@ -1601,7 +1649,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.WindowsVulkanExecutable] = new[]
             {
-                "df23938d4a49eb3c73c7e8561d6465f74a4037113e1082b9d9b9d51ec6b9cc3c", // v0.8.56 (current download URL)
+                "1793d03f14533785aaa1db6346d1d102a4863c6a156f0d28f159172e21ca76c0", // v0.8.59 (current download URL)
+                "2a44a22efb1e3344b06fb1c6fa3ef83c330eacdf49b25ae416f6cfe4c1c6faac", // v0.8.58
+                "ad5560e67122875a9cb503ab4fa7e7050a5eb0fd476e22dfabbc89b37a7d6d22", // v0.8.57
+                "df23938d4a49eb3c73c7e8561d6465f74a4037113e1082b9d9b9d51ec6b9cc3c", // v0.8.56
                 "eca3bba370e54aee57c92b332a4fa97a34f6d490e3c3a17ef01ffbd5a1eaa39d", // v0.8.55
                 "0161481e4c38d8b5af0fed9f5fcb5600935d53b2fe1faca5e05e408bea3a740b", // v0.8.54
                 "66594cdf5c97dbf99aefbb41a40dff5918c11333bb7936d544fc5e6b7b7dec6e", // v0.8.53
@@ -1663,7 +1714,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.WindowsCpuExecutable] = new[]
             {
-                "4463e717978211821ac8a18485372b1fcebca2a3744298da1df44bb032709b76", // v0.8.56 (current download URL)
+                "8a6d224a2ba50ca311f2a1107fc18e6dcfe9c8c31417e027334076036fc422f9", // v0.8.59 (current download URL)
+                "3f5da72c48082bf8a320fea2e4dc7a8634a7c50295a955a3344a618022dc7666", // v0.8.58
+                "79a95ecf88b1c8b9e038547033ae1be6ed3b15cce9e9368ac55b0d7d6725ffb1", // v0.8.57
+                "4463e717978211821ac8a18485372b1fcebca2a3744298da1df44bb032709b76", // v0.8.56
                 "d7e1109e956e98bbcc82eef6edbe27715b839a84cd6d83855ab294e4c803ca6c", // v0.8.55
                 "c6fbfc485dd38d544e3331b6f0c5da9fc898d461b86af74c5e2d6a1772b4d492", // v0.8.54
                 "1aa6f1ecacb1a6f1178c7bc42984b9802ab150643d9b4eaaef4edb14036bc859", // v0.8.53
@@ -1718,7 +1772,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.WindowsCpuLegacyExecutable] = new[]
             {
-                "519411c2b1e88fba20f392f8a469fe4204a5b3565db0fcabb2255cf1be05509d", // v0.8.56 (current download URL)
+                "128b05e7ee7e7c366b87a1c0bc4fce6684bcacf767ea3f5c731afc74bb933b7f", // v0.8.59 (current download URL)
+                "4e4049b1172cc03f53066265b43bf36ad8de51b87759ac6d77bdf4afcd92e90e", // v0.8.58
+                "f3c75674912243ac7dcae395ea9973b2951c63061b9cf464d850f238af3a0f31", // v0.8.57
+                "519411c2b1e88fba20f392f8a469fe4204a5b3565db0fcabb2255cf1be05509d", // v0.8.56
                 "f2a9546fc74d771f3741fd7b93c900d28944fbb85848df1ba39e03938e1990b1", // v0.8.55
                 "69cdd1f52587ca4ffe9472b7c7984a932cf652ec89db603a3a7ad0bc2687ff9a", // v0.8.54
                 "390dcf9349ff6fe129e22f0f98bd336d1094ced6fdf207242b733a42bd822cd3", // v0.8.53
@@ -1779,7 +1836,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.LinuxExecutable] = new[]
             {
-                "eb1cde8aeddc568287543d8580a6cb208a2f704d037a4b363d28f39faa2acf40", // v0.8.56 (current download URL)
+                "17774a3f0155d5e4c858feb40530ad3e17065607990023c5aef0b186b6e3454e", // v0.8.59 (current download URL)
+                "0f6cfebaff2a3674d81baa5d0fd925f3d97eb5ce3392efa876601b8d05087795", // v0.8.58
+                "4d29d4c23777ac9de64f2e122a1b575cb0ffb9eff224029f23d7cc3cb5d05f3b", // v0.8.57
+                "eb1cde8aeddc568287543d8580a6cb208a2f704d037a4b363d28f39faa2acf40", // v0.8.56
                 "1c218ab76bf4687e286b2e7225eb653d7d82fc30cd46729c4ebeee8ba0a49f36", // v0.8.55
                 "83dd3e3008da6493b8cbde56cfde32c6ddeb8dde52de68a3c6268b88bac396bd", // v0.8.54
                 "949c869f0c0b1b733930dd46bd906528a98eb0fd9d4fd20d253a6eb34eb5b1ce", // v0.8.53
@@ -1841,7 +1901,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.MacOsX64Executable] = new[]
             {
-                "2d78ef4ad630084f46efe695a5d3f8497e5cd2e4be1e986e2f92065c7b671180", // v0.8.56 (current download URL)
+                "11f8303be9634b3361b3f2f9ee05deabe388827ee3714c85bdb577ca09417ecf", // v0.8.59 (current download URL)
+                "b3d68a160e87d6f64e750b2181eccba2c9c2f4062789625e0c6840c69a33fa3d", // v0.8.58
+                "83b553f4cf21e6b23dfe43bb39d824fdd358b285555dc5a4e48fd44bfe6ab75a", // v0.8.57
+                "2d78ef4ad630084f46efe695a5d3f8497e5cd2e4be1e986e2f92065c7b671180", // v0.8.56
                 "295eaf0ddc4895fc3bbce7002d52057db49b735e17e270b465504eae8ede57ac", // v0.8.55
                 "d26828428c51e7a1ce58e42b3469518ac7ca96cd895453b986a99fe50b677887", // v0.8.54
                 "98f3eba389b88c9eeac41ddb4d9af2181e4ee9e85a2447e265866c29f073e426", // v0.8.53
@@ -1867,7 +1930,10 @@ public static class DownloadHashManager
             // resolves to the legacy key still reads as "update available" rather than unknown.
             [CrispAsr.MacOsX64LegacyExecutable] = new[]
             {
-                "ec63a044c878d46f425983b8d7af4f425314e3c6163bfb7ea0b5c7f74706e9f9", // v0.8.56 (current download URL)
+                "f14ccd9af00ec262569ffa09070fda2742e3944e9e87ea939eff2800a9d71d24", // v0.8.59 (current download URL)
+                "a6e8a6f9163fdeab4eb3b791655f8409439b2fe1e22785e2b5da0c482da79a78", // v0.8.58
+                "9bddb89bcead8701597f8356ac47f69273da3c937f73ed7f641551a43cec749b", // v0.8.57
+                "ec63a044c878d46f425983b8d7af4f425314e3c6163bfb7ea0b5c7f74706e9f9", // v0.8.56
                 "c658533c18267c310b8a4063b9a835f592e95c6811601defcbaebd718d5063c1", // v0.8.55
                 "9dacfa843bcdd39ecd31b9f639f85db4a9bd100631ea506b567d087d61268d46", // v0.8.54
                 "26e81fe9c19e6a666cceb0059c17a06cbdfe04d5ed2471ee1ddf365a4aed0411", // v0.8.53
@@ -1891,7 +1957,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.MacOsExecutable] = new[]
             {
-                "91b00d4cc0e14087b6295679adee78181563927a6e89cf6368a332a821619e23", // v0.8.56 (current download URL)
+                "82783b626ff07907a2c9c5fe23a422d35e6eb40588402da411619426716d2b86", // v0.8.59 (current download URL)
+                "5224c67bd7a2e920f13e266dca38d6309e13aeaf6218f77eef37197d719c2802", // v0.8.58
+                "7f03e1563e685012d80a0078a46badfb507589d96f0bad266d1de26293e68f74", // v0.8.57
+                "91b00d4cc0e14087b6295679adee78181563927a6e89cf6368a332a821619e23", // v0.8.56
                 "3994f8e6e31991b13845b43596bb6f0783e92a9ed4a893ec146da6d74d5af6fd", // v0.8.55
                 "89cdb449b94e062065b842a2bfad65c3598665f627d99b2feeebee31e0564007", // v0.8.54
                 "446eee4fd94ac36ec794061c4c4d15ceccc2ab00cbcfef9094404f376e498933", // v0.8.53
@@ -1953,7 +2022,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.LinuxCudaExecutable] = new[]
             {
-                "12de52b3671b9cdd5e51f399cfd18b9f1c3a5309322609de80cb95e8993ad5bc", // v0.8.56 (current download URL)
+                "b71cdaff23a79f0d39eae8ed7ad34ceb9b1c2140104e72e2a8f691326733356c", // v0.8.59 (current download URL)
+                "d4c5ea0c304b849a69e32e2db9c3aee6186c34c871dbc9b87241edcfc713d383", // v0.8.58
+                "9a7db4ff46c8827db49f677d589c18d2c89962628f0fe213cfa3b0d33cd51718", // v0.8.57
+                "12de52b3671b9cdd5e51f399cfd18b9f1c3a5309322609de80cb95e8993ad5bc", // v0.8.56
                 "44510761289c7ce26d970b2860764acc437a631926384e03107e1810e65ff18c", // v0.8.55
                 "5cf7e8a7a2511ec2781fb8ace8d82b7fda9b4fd090ec9b8b6477b130e39398a0", // v0.8.54
                 "4bc158f58ec9b24f9256463d7d4f4c7bc2419d0bbe9fb39737cfb301d919c656", // v0.8.53
@@ -2005,7 +2077,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.LinuxCuda13Executable] = new[]
             {
-                "3e2f022e5b9ed57c8bd0417fa34c22bfeb62b6f305ec25e46d190f3b9ddc5da5", // v0.8.56 (current download URL)
+                "84a4248abbc11c3c247719388f0cdea0072794835e1973a483aa3228306ab4ce", // v0.8.59 (current download URL)
+                "54f9bd27fe6d1d64cd4fd4ab44eee312546f4c3d100bed19952bc247a46eb7ce", // v0.8.58
+                "d8e117d5ee90a7f545c8cb244fe2369eeb53c7e77a51a96edc2a65193770905c", // v0.8.57
+                "3e2f022e5b9ed57c8bd0417fa34c22bfeb62b6f305ec25e46d190f3b9ddc5da5", // v0.8.56
                 "f52f7f439d750afe9323a3887f75b32da9b4e83f2b1ee0c9ca7ae44742c17440", // v0.8.55
                 "2c8913d2a75ef017e0576c43d34a4978aa50d51851134a7baee37970d7c85a78", // v0.8.54
                 "d1364c4f6c88af24c33551fa3e6a913b38f645a82b48c92c675224cbc6828a5c", // v0.8.53
@@ -2034,7 +2109,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.LinuxVulkanExecutable] = new[]
             {
-                "35a75d1b8fb4031291b5e96228cfa9cacb30b7e6ab533154c633bbf37f8691c7", // v0.8.56 (current download URL)
+                "594a15d2851df249ad313b671582158a50d2c9c49850a0a86418abff07595b12", // v0.8.59 (current download URL)
+                "0b48b4c53a9726bce067465579f851d455f5b7e8dfe64ce484f9587f8827a147", // v0.8.58
+                "5c9ccc5196550de05ba005b2d87367b56a0c47c26849c54d473de972d34a4544", // v0.8.57
+                "35a75d1b8fb4031291b5e96228cfa9cacb30b7e6ab533154c633bbf37f8691c7", // v0.8.56
                 "881e78b6eb5408c5d5f69e77bc14bd3d8a1042efe1b45c658a8d2a1d547bfb6d", // v0.8.55
                 "7b48cf7bd298a0f38f130ab88e4942101b562f471236382864967755a11175de", // v0.8.54
                 "3adb019477ca5e6737f125bcaf45579039eb1cccc8b25ef2dde16bb236f36019", // v0.8.53
@@ -2064,7 +2142,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.LinuxHipExecutable] = new[]
             {
-                "1fedf79d8a529246f4603ba3f6e3b74c2ba519224284487717f450b9ee59c915", // v0.8.56 (current download URL)
+                "ede74a4cd9f213cc310d9fdb38eeee13e0fe1753d572b11279cd1cd8bcfddedb", // v0.8.59 (current download URL)
+                "5a07b66d7442e5e95075d947e28f7f04ad67bbf454335e402fe365299186352a", // v0.8.58
+                "9ef609eca779b01707a6539d0ed7de2e2a50368e29829153c0be4b93ef7311cc", // v0.8.57
+                "1fedf79d8a529246f4603ba3f6e3b74c2ba519224284487717f450b9ee59c915", // v0.8.56
                 "30aec153d417fb9f478c01404f5c5262566519bcf40ab82b3b0b456ab59c667a", // v0.8.55
                 "07776c55857d9712dae8268499c1154be74658b9b1afc5321ac62b0f5a014fa9", // v0.8.54
                 "a085355bdd763aebf0e2a5d8b7aeef294632223d679ebd5ed3e972fd901afa60", // v0.8.53
@@ -2093,7 +2174,10 @@ public static class DownloadHashManager
             },
             [CrispAsr.LinuxArmExecutable] = new[]
             {
-                "7e61122712caf8d01dc2b018251f47ca6b9ff6862e88f45553c7e539f6313473", // v0.8.56 (current download URL)
+                "d675f08bc76e763d64fe877fc31f181b180c03346ad92422ce9fb7a69ea2559e", // v0.8.59 (current download URL)
+                "2ce92833400a3af64bf4a5a06bb8bde6aa572af5ad720dc4191c3feb65f0c3f3", // v0.8.58
+                "e52d0f6665c4b78b7d3fa7b8cab5f7e569fa9b21242398bdb1b3c80eb9d02c64", // v0.8.57
+                "7e61122712caf8d01dc2b018251f47ca6b9ff6862e88f45553c7e539f6313473", // v0.8.56
                 "7e9865843dd3df359d61af4a12a2ef56a16bd4b40de520a066648decd115335f", // v0.8.55
                 "fc5949155592a0a72b767a9a154fb5e64d5f196f818d729b88bb0ca059faf78a", // v0.8.54
                 "19271f2f21edbbf65f2af94d9e712bee4316e65c478fede133702d2f5af48daf", // v0.8.53
@@ -2955,10 +3039,12 @@ public static class DownloadHashManager
             },
 
             // audio.cpp engine archives we build in SubtitleEdit/support-files
-            // (audiocpp-indextts25-2026-11-30). Newest first — index 0 is the pinned release,
+            // (audiocpp-indextts25-2026-12-09). Newest first — index 0 is the pinned release,
             // so anything older prompts an update instead of being treated as current.
             [IndexTts25AudioCpp.EngineMacArm64] = new[]
             {
+                "f5e2169b7ab665bdd07f1c19bd36a2c4808490a2d25426a1a429351ba2706b2e", // audiocpp-indextts25-macos-arm64.tar.gz (2026-12-14, upstream v0.9.8-mr3-acemusic d6b1e19f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
+                "90e06674e578b83a5a96ca0ffd90faee3ef612cf78b5589e3141ee5428fc4120", // audiocpp-indextts25-macos-arm64.tar.gz (2026-12-09, upstream v0.9.8 423d43fc + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "0caea05b7e855678a0f63fa9f949796f4ac8741385a74ea4ec9dd4d5cedb901a", // audiocpp-indextts25-macos-arm64.tar.gz (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "8cc43b343ddd249c9621a658f0ad697f81455a3e07cb4ef4f88b0c376aaaf3bf", // audiocpp-indextts25-macos-arm64.tar.gz (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "d4f13c80334c32181fc5b49965de1c1b67e854d99a61d0c65328071ce043ea84", // audiocpp-indextts25-macos-arm64.tar.gz (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
@@ -2984,6 +3070,8 @@ public static class DownloadHashManager
             },
             [IndexTts25AudioCpp.EngineWindowsCpu] = new[]
             {
+                "35cded35f79e3268d6db2c9e7e95cab7820c69aa4bb3ad5a079cd0b91e6da7d6", // audiocpp-indextts25-windows-x86_64-cpu.zip (2026-12-14, upstream v0.9.8-mr3-acemusic d6b1e19f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
+                "774af8c93731d4b072b81668291a2c63628a7f9dcb116f7f976bf5c1708fc06a", // audiocpp-indextts25-windows-x86_64-cpu.zip (2026-12-09, upstream v0.9.8 423d43fc + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "9316ce14ac95e0178bcac1680df109ac3543461cd5d06ee4ccd810cf653d9b36", // audiocpp-indextts25-windows-x86_64-cpu.zip (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "4b00287c895041204cea23b44ee48ff4e0d7e0023de9024cd229370239a98dd1", // audiocpp-indextts25-windows-x86_64-cpu.zip (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "c47d0d360697ce204c64239af8f764f3388ed11ba6ee151d41ad24bc4c66e96d", // audiocpp-indextts25-windows-x86_64-cpu.zip (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
@@ -3009,6 +3097,8 @@ public static class DownloadHashManager
             },
             [IndexTts25AudioCpp.EngineWindowsVulkan] = new[]
             {
+                "62769001ed931fd93b221c73404a5cc03ae54a9697ef118f7da8d28537067ef1", // audiocpp-indextts25-windows-x86_64-vulkan.zip (2026-12-14, upstream v0.9.8-mr3-acemusic d6b1e19f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
+                "d353e9a75a9456b05ee70a57126ef4ab62cd9c1cf9beb79c12d478166d513275", // audiocpp-indextts25-windows-x86_64-vulkan.zip (2026-12-09, upstream v0.9.8 423d43fc + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "c22cdc2072026cc08ed977699112e5016806bdccaceb8efa6ea7a3f90702d1db", // audiocpp-indextts25-windows-x86_64-vulkan.zip (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "f3351445f929a9fe59f01d95b0ce5b59c504a90f12832a3d837f01a2dbf18d47", // audiocpp-indextts25-windows-x86_64-vulkan.zip (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "4be74aeb06df28404a8539b000759d87630eb9ed331cc6b2a4f8c6d67555eb58", // audiocpp-indextts25-windows-x86_64-vulkan.zip (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
@@ -3034,6 +3124,8 @@ public static class DownloadHashManager
             },
             [IndexTts25AudioCpp.EngineWindowsCuda] = new[]
             {
+                "ad216cd48cc96448f1d6aa2854b6f9250e4c568de7efc56d10d21deb791c46d6", // audiocpp-indextts25-windows-x86_64-cuda.zip (2026-12-14, upstream v0.9.8-mr3-acemusic d6b1e19f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
+                "823aad63f2408b5a16ca21f926a86a79a4fdbfd78757906b6e4e1ad2b911fafd", // audiocpp-indextts25-windows-x86_64-cuda.zip (2026-12-09, upstream v0.9.8 423d43fc + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "da967dc611e874dc6b275a8e4b757555d9b5acaef682387bd2a698403ea56e60", // audiocpp-indextts25-windows-x86_64-cuda.zip (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "1b0e0d34ef33e188fa688d057aee79582471614955c48b2b78a353c4a334ae35", // audiocpp-indextts25-windows-x86_64-cuda.zip (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "b19246bb6562a9e2f3d21ccfe74cfbca4f32d28ef9d20b1f368b88346214afba", // audiocpp-indextts25-windows-x86_64-cuda.zip (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
@@ -3059,6 +3151,8 @@ public static class DownloadHashManager
             },
             [IndexTts25AudioCpp.EngineLinuxCpu] = new[]
             {
+                "cba1bda7cc8d92d41f4957f8eed68a4c5f7a3ae4e21cf7e2354fda426a8e4cad", // audiocpp-indextts25-linux-x86_64.tar.gz (2026-12-14, upstream v0.9.8-mr3-acemusic d6b1e19f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
+                "e98804fcb700510bd4b3df62ba8d1b822d73d8faffc09ff73932b6f15444893d", // audiocpp-indextts25-linux-x86_64.tar.gz (2026-12-09, upstream v0.9.8 423d43fc + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "2ff161124e47e8b69dc521111225f71f4988f56ec3bc77f5bb91e8bccb97c420", // audiocpp-indextts25-linux-x86_64.tar.gz (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "f3e9cd13f409d930176c760d71e521952238023f83538d108bfd5f19bb248896", // audiocpp-indextts25-linux-x86_64.tar.gz (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "ab4f5d664e098ee6399caef762ec5683d98598cc82b27b22a9dc92884c4eafe0", // audiocpp-indextts25-linux-x86_64.tar.gz (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
@@ -3084,6 +3178,8 @@ public static class DownloadHashManager
             },
             [IndexTts25AudioCpp.EngineLinuxVulkan] = new[]
             {
+                "03f9b2cf78de146a4e5f15782ddbbfb6effc852bd909bba3dc4b3bd168d9cc65", // audiocpp-indextts25-linux-x86_64-vulkan.tar.gz (2026-12-14, upstream v0.9.8-mr3-acemusic d6b1e19f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
+                "c57845b38a94f819ae189c1822f99170226504ea86bbc61d083f65f16b36f729", // audiocpp-indextts25-linux-x86_64-vulkan.tar.gz (2026-12-09, upstream v0.9.8 423d43fc + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "3eaabec7b9ca154a1525a7c6b3be870c0da4166584ed10b99ab78d5e13056c09", // audiocpp-indextts25-linux-x86_64-vulkan.tar.gz (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "6938503d926d9cf9850c74de62f1204ad995812dcfc22c0a13f3d153bc751e33", // audiocpp-indextts25-linux-x86_64-vulkan.tar.gz (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "566dc666b414f9ffeb8f5e1c42461692571373fdcb58881e6577e7a10ee94468", // audiocpp-indextts25-linux-x86_64-vulkan.tar.gz (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
@@ -3109,6 +3205,8 @@ public static class DownloadHashManager
             },
             [IndexTts25AudioCpp.EngineLinuxCuda] = new[]
             {
+                "19d63a8625f6e0d7938c33e3e770a69513949b10922e17d1b67011600d6956bb", // audiocpp-indextts25-linux-x86_64-cuda.tar.gz (2026-12-14, upstream v0.9.8-mr3-acemusic d6b1e19f + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
+                "7d8751d7836f78ee0ecf49d6b75963115ef01fe42ebb8ad6e6ee5e66f90444ff", // audiocpp-indextts25-linux-x86_64-cuda.tar.gz (2026-12-09, upstream v0.9.8 423d43fc + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "a74a37758624acf98df19fb3c1c598f7e25e57d5727bf4bcd0af3a8ac0ff3663", // audiocpp-indextts25-linux-x86_64-cuda.tar.gz (2026-11-30, upstream v0.9.7 b913f2e4 + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "58f08034c53e0c6c5e3efe74e8a14e613eae9094481ebb362e4b8a89435bd0e2", // audiocpp-indextts25-linux-x86_64-cuda.tar.gz (2026-11-21, upstream v0.9.6 04a37f2e + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)
                 "926e379be1bc32e427c9662ef5a0d18baa18eb8b1b3d36fd4c0723e808b80144", // audiocpp-indextts25-linux-x86_64-cuda.tar.gz (2026-11-15, upstream v0.9.5 61c7838b + index_tts2 + higgs_audio_tts + fish_audio + fireredtts3 + ace_step + kugelaudio + sidon + breeze_tts + voxtral_tts)

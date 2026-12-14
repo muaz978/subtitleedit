@@ -221,13 +221,17 @@ public class LibMpvDynamicIoSurfaceControl : Control
             _glContext = MacIoSurfaceInterop.CreateOffscreenContext();
             MacIoSurfaceInterop.CGLSetCurrentContext(_glContext);
 
+            // Let mpv use VideoToolbox for supported streams and fall back to software decoding.
+            player.LoadLib();
+            player.SetOptionString("hwdec", "auto");
             player.InitializeWithOpenGL((_, name) => MacIoSurfaceInterop.GetGlProcAddress(name));
             player.PlayerSubName = "Metal";
             player.RequestRender += OnMpvRequestRender;
 
             while (true)
             {
-                _wake.WaitOne(250);
+                // Poll for disposal even when paused, but only draw on a render or layout request.
+                var renderRequested = _wake.WaitOne(250);
 
                 // The owner disposed the player: free mpv's render context here, where its GL
                 // context is current, and end the thread.
@@ -237,7 +241,7 @@ public class LibMpvDynamicIoSurfaceControl : Control
                     break;
                 }
 
-                if (_presenting)
+                if (renderRequested && _presenting)
                 {
                     RenderFrame(player);
                 }

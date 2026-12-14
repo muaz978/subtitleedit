@@ -863,6 +863,9 @@ public class LanguageGeneral
     public string GoogleCloudSttProjectId { get; set; }
     public string GoogleCloudSttBucketName { get; set; }
     public string GoogleCloudSttDynamicBatching { get; set; }
+    public string AzureSttRegionOrEndpoint { get; set; }
+    public string AzureSttDiarization { get; set; }
+    public string AzureSttPhraseList { get; set; }
     public string OnlineSttApiKeyMissing { get; set; }
     public string OpenAiCompatibleSttAutoTranscribeOnAudioSelection { get; set; }
     public string OpenAiCompatibleSttStream { get; set; }
@@ -1218,8 +1221,8 @@ public class LanguageGeneral
         SearchItemNotFoundContinueFromTop = "The search item was not found.\nWould you like to start from the top of the document and search one more time?";
         SearchItemNotFoundContinueFromBottom = "The search item was not found.\nWould you like to start from the end of the document and search one more time?";
         ContinueReplaceTitle = "Continue replace?";
-        ReplaceNotFoundContinueFromTop = "The search item was not found.\nWould you like to start from the top of the document and continue search and replace?";
-        ReplacedXContinueFromTop = "The search item was replaced {0} time(s).\nWould you like to start from the top of the document and continue search and replace?";
+        ReplaceNotFoundContinueFromTop = "The search item was not found from the current line to the end.\nWould you like to start from the top of the document and continue search and replace?";
+        ReplacedXContinueFromTop = "The search item was replaced {0} time(s) from the current line to the end.\nWould you like to start from the top of the document and continue search and replace?";
         ConversionCancelledByUser = "Conversion cancelled by user";
         Convert = "Convert";
         Converted = "Converted";
@@ -1455,7 +1458,7 @@ public class LanguageGeneral
         Next = "Next";
         NewSubtitleStartKeyDownSetEndKeyUp = "Insert subtitle: Start on key down, set end on key up";
         SetSubtitleStartAtVideoPositionSetEndAtKeyUpAndGoToNext = "Set start at video position set end on key up, and go to next";
-        No = "No";
+        No = "_No";
         NoColor = "No color";
         NoFilesToConvert = "No files to convert";
         NoLanguageCode = "No language code";
@@ -1884,7 +1887,7 @@ public class LanguageGeneral
         NoBookmarksFound = "No more bookmarks found";
         XRequiresAnApiKey = "{0} requires an API key";
         XRequiresAValidUrl = "{0} requires a valid URL (e.g. \"http://...\" or \"https://...\")";
-        Yes = "Yes";
+        Yes = "_Yes";
         ZeroBytes = "0 bytes";
         CopyToClipboard = "Copy to clipboard";
         CopiedToClipboard = "Copied to clipboard";
@@ -1916,6 +1919,9 @@ public class LanguageGeneral
         GoogleCloudSttProjectId = "Project ID (only for Application Default Credentials)";
         GoogleCloudSttBucketName = "Storage bucket (empty = auto)";
         GoogleCloudSttDynamicBatching = "Dynamic batching (about 5x cheaper, no latency guarantee)";
+        AzureSttRegionOrEndpoint = "Region or endpoint (empty = text-to-speech region)";
+        AzureSttDiarization = "Speaker diarization";
+        AzureSttPhraseList = "Phrase list (one phrase per line)";
         DashScopeSttRegionKeyHint = "Note: Alibaba Cloud Model Studio API keys are region-specific - make sure the selected region matches the region where the API key was created (China vs. International).";
         OnlineSttApiKeyMissing = "An API key is required. Please enter your API key and try again.";
         OpenAiCompatibleSttAutoTranscribeOnAudioSelection = "Auto-transcribe new waveform selection via speech-to-text";

@@ -28,17 +28,18 @@ With **Mouse-wheel sets video position** on (**Options → Settings → Waveform
 
 | Mouse Action | Effect |
 |--------------|--------|
-| **Click + Ctrl (cmd on mac) + Shift** | Set start and offset the rest |
-| **Click + Shift** | Set start of current |
-| **Click + Ctrl (cmd on mac)** | Set end of current |
+| **Shift+Click** | Set the selected subtitle's start time, even when clicking another subtitle |
+| **Ctrl+Click** (macOS **Cmd+Click**) | Set the selected subtitle's end time, even when clicking another subtitle |
+| **Ctrl+Alt+Click** (macOS **Cmd+Option+Click**) on a subtitle | Add the subtitle to the selection or remove it from a multi-selection |
+| **Ctrl+Shift+Click** (macOS **Cmd+Shift+Click**) | Set the selected subtitle’s start time and shift all following subtitles by the same amount |
 | **Click** on empty area | Set video position |
 | **Click** on subtitle | Select the subtitle |
 | **Double-click** on subtitle | Set video position and select subtitle |
-
-What a single click and a double-click do is configurable: **Waveform single-click action** (set video position, pause, select subtitle, center, or combinations) and **Waveform double-click action** (none, select subtitle, center, pause, play) in **Options → Settings → Waveform**.
 | **Drag** subtitle left/right edge | Adjust start/end time |
 | **Drag** subtitle body | Move entire subtitle |
 | **Right-click** | Context menu |
+
+What a single click and a double-click do is configurable: **Waveform single-click action** (set video position, pause, select subtitle, center, or combinations) and **Waveform double-click action** (none, select subtitle, center, pause, play) in **Options → Settings → Waveform**.
 
 ### Creating New Subtitles
 

@@ -10,7 +10,6 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Icon = Optris.Icons.Avalonia.Icon;
-using Nikse.SubtitleEdit.Features.Video.TextToSpeech.Voices;
 using Nikse.SubtitleEdit.Logic;
 using Nikse.SubtitleEdit.Logic.Config;
 using System;
@@ -184,7 +183,7 @@ internal static class DubbingPanel
         void RefreshHeader()
         {
             voiceLabel.Text = session.HasVoice
-                ? session.DefaultVoice!.Engine.Name + " · " + session.DefaultVoice.Label + (session.DefaultVoice.Language != null ? " (" + session.DefaultVoice.Language.Name + ")" : string.Empty)
+                ? session.DefaultVoice!.Engine.Name + " · " + session.DefaultVoice.Label + (session.DefaultVoice.Language != null ? " (" + session.DefaultVoice.Language + ")" : string.Empty)
                 : Se.Language.Main.DubbingNoVoice;
             stop.IsVisible = session.IsBusy;
         }

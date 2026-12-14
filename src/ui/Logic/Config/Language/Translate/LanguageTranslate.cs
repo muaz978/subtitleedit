@@ -10,9 +10,13 @@ public class LanguageTranslate
     public string ReCopyTextToClipboard { get; set; }
     public string BlockXOfY { get; set; }
     public string TextInClipboardIsSameAsSourceText { get; set; }
+    public string TextInClipboardIsSameAsPreviousBlock { get; set; }
     public string LineMerge { get; set; }
     public string DelayInSecondsBetweenRequests { get; set; }
     public string MaxBytesPerRequest { get; set; }
+    public string RetriesOnBusyServer { get; set; }
+    public string MaxSecondsBetweenRetries { get; set; }
+    public string RetryingInXSeconds { get; set; }
     public string KeepMusicLinesUntranslated { get; set; }
     public string PromptText { get; set; }
     public string ResetPromptToDefault { get; set; }
@@ -105,9 +109,13 @@ public class LanguageTranslate
         ReCopyTextToClipboard = "Re-copy text to clipboard (for translator/AI)";
         BlockXOfY = "Block {0} of {1}";
         TextInClipboardIsSameAsSourceText = "The text in clipboard is the same as the source text, please try again.";
+        TextInClipboardIsSameAsPreviousBlock = "The text in clipboard is the translation of the previous block - copy the translation of this block, then try again.";
         LineMerge = "Line merge";
         DelayInSecondsBetweenRequests = "Delay in seconds between requests";
         MaxBytesPerRequest = "Max bytes per request";
+        RetriesOnBusyServer = "Retries when the server is busy";
+        MaxSecondsBetweenRetries = "Max seconds between retries";
+        RetryingInXSeconds = "Server busy ({0}) - retrying in {1} seconds ({2}/{3})...";
         KeepMusicLinesUntranslated = "Do not translate lines in music symbols (♪ ... ♪)";
         PromptText = "Prompt text";
         ResetPromptToDefault = "Reset prompt to default";

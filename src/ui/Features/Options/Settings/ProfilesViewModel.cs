@@ -23,6 +23,13 @@ public partial class ProfilesViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<ContinuationStyleDisplay> _continuationStyles;
     [ObservableProperty] private ObservableCollection<CpsLineLengthStrategyDisplay> _cpsLineLengthStrategies;
 
+    // The time code mode picks which minimum gap a profile edits: frames or milliseconds.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMsMode))]
+    private bool _isFrameMode;
+
+    public bool IsMsMode => !IsFrameMode;
+
     public Window? Window { get; set; }
 
     public bool OkPressed { get; private set; }
@@ -41,8 +48,9 @@ public partial class ProfilesViewModel : ObservableObject
         CpsLineLengthStrategies = new ObservableCollection<CpsLineLengthStrategyDisplay>(CpsLineLengthStrategyDisplay.List());
     }
 
-    public void Initialize(List<ProfileDisplay> profiles, string profileName)
+    public void Initialize(List<ProfileDisplay> profiles, string profileName, bool isFrameMode)
     {
+        IsFrameMode = isFrameMode;
         Profiles.Clear();
         foreach (var profile in profiles)
         {
@@ -107,7 +115,7 @@ public partial class ProfilesViewModel : ObservableObject
             return;
         }
 
-        var fileName = await _fileHelper.PickOpenFile(Window, Se.Language.Options.Settings.OpenRuleFile, "Rule profile", ".profile");
+        var fileName = await _fileHelper.PickOpenFile(Window, Se.Language.Options.Settings.OpenRuleFile, Se.Language.General.Profile, ".profile");
         if (string.IsNullOrEmpty(fileName))
         {
             return;

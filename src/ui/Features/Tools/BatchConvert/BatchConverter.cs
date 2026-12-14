@@ -13,6 +13,7 @@ using Nikse.SubtitleEdit.Core.Forms;
 using Nikse.SubtitleEdit.Core.Interfaces;
 using Nikse.SubtitleEdit.Core.SubtitleFormats;
 using Nikse.SubtitleEdit.Core.VobSub;
+using Nikse.SubtitleEdit.Features.Edit.MultipleReplace;
 using Nikse.SubtitleEdit.Features.Files.ExportCustomTextFormat;
 using Nikse.SubtitleEdit.Features.Files.ExportImageBased;
 using Nikse.SubtitleEdit.Features.Main;
@@ -47,6 +48,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Nikse.SubtitleEdit.UiLogic.LlamaCpp;
+using Nikse.SubtitleEdit.UiLogic.Http;
 using Nikse.SubtitleEdit.UiLogic.Translate;
 
 namespace Nikse.SubtitleEdit.Features.Tools.BatchConvert;
@@ -80,6 +82,8 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
     // "Embed fonts" function does not rescan the font folders for every file.
     private readonly Dictionary<string, List<string>> _fontFilesCache = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly HashSet<string> _translationInputs = new(StringComparer.OrdinalIgnoreCase);
+
     // Output names handed out during the current batch run. A later item must never take
     // one of these - not even in overwrite mode - or two same-language tracks from one
     // file would silently clobber each other's output.
@@ -104,7 +108,7 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
 
     public string Language { get; set; } = "en";
 
-    private readonly Dictionary<string, Regex> _compiledRegExList;
+    private readonly MultipleReplaceApplier _multipleReplaceApplier = new("Batch convert, multiple replace");
 
     private readonly INOcrCaseFixer _nOcrCaseFixer;
     private readonly IBinaryOcrMatcher _binaryOcrMatcher;
@@ -123,15 +127,19 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
         _pluginRunner = pluginRunner ?? new PluginRunner();
         _config = new BatchConvertConfig();
         _subtitleFormats = new List<SubtitleFormat>();
-        _compiledRegExList = new Dictionary<string, Regex>();
     }
 
-    public void Initialize(BatchConvertConfig config)
+    public void Initialize(BatchConvertConfig config, IEnumerable<string>? inputFiles = null)
     {
         _config = config;
         _subtitleFormats = SubtitleFormatHelper.GetSubtitleFormatsWithFavoritesAtTop();
         _fontFilesCache.Clear();
         _handedOutOutputFileNames.Clear();
+        _translationInputs.Clear();
+        if (config.AutoTranslate.IsActive && config.Overwrite && inputFiles != null)
+        {
+            _translationInputs.UnionWith(inputFiles.Select(Path.GetFullPath));
+        }
     }
 
     /// <summary>
@@ -143,6 +151,9 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
     {
         return format != null && format.StartsWith("MP4/", StringComparison.Ordinal);
     }
+
+    internal static bool IsMp4Extension(string extension) =>
+        extension.ToLowerInvariant() is ".mp4" or ".m4v" or ".m4s" or ".mov" or ".3gp" or ".m4a" or ".m4b" or ".cmaf";
 
     public async Task Convert(BatchConvertItem item, CancellationToken cancellationToken)
     {
@@ -199,6 +210,15 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
         }
     }
 
+    internal static string GetVobSubIndexPath(string path)
+    {
+        var index = Path.ChangeExtension(path, ".idx");
+        return File.Exists(index) ? index : Path.ChangeExtension(path, ".IDX");
+    }
+
+    internal static bool IsVobSub(BatchConvertItem item) =>
+        item.Format == FormatVobSub || item.Format.StartsWith(FormatVobSub + " - ", StringComparison.Ordinal);
+
     private async Task ConvertCore(BatchConvertItem item, CancellationToken cancellationToken)
     {
 
@@ -232,11 +252,12 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
         {
             imageSubtitle = new OcrSubtitleBdn(item.Subtitle, item.FileName, false);
         }
-        else if (item.Format == FormatVobSub)
+        else if (IsVobSub(item))
         {
             var vobSubParser = new VobSubParser(true);
-            string idxFileName = Path.ChangeExtension(item.FileName, ".idx");
-            vobSubParser.OpenSubIdx(item.FileName, idxFileName);
+            var idxFileName = GetVobSubIndexPath(item.FileName);
+            int? trackIndex = string.IsNullOrEmpty(item.TrackNumber) ? null : int.Parse(item.TrackNumber, CultureInfo.InvariantCulture);
+            vobSubParser.OpenSubIdx(item.FileName, idxFileName, trackIndex);
             var vobSubMergedPackList = vobSubParser.MergeVobSubPacks();
             var palette = vobSubParser.IdxPalette;
             idxLanguageCodes = vobSubParser.IdxLanguageCodes;
@@ -245,7 +266,6 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
             {
                 IsolateColors = IsolateVobSubColors(),
             };
-            //TODO: multi track
         }
         else if ((item.FileName.EndsWith(".mkv", StringComparison.OrdinalIgnoreCase) || item.FileName.EndsWith(".mks", StringComparison.OrdinalIgnoreCase)) &&
                  item.Format.StartsWith("Matroska", StringComparison.Ordinal))
@@ -352,10 +372,7 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
                 imageSubtitle = item.ImageSubtitle as IOcrSubtitle;
             }
         }
-        else if (IsMp4SubtitleFormat(item.Format) &&
-                 (item.FileName.EndsWith(".mp4") || item.FileName.EndsWith(".m4v") || item.FileName.EndsWith(".m4s") ||
-                  item.FileName.EndsWith(".mov") || item.FileName.EndsWith(".3gp") || item.FileName.EndsWith(".m4a") ||
-                  item.FileName.EndsWith(".m4b") || item.FileName.EndsWith(".cmaf")))
+        else if (IsMp4SubtitleFormat(item.Format) && IsMp4Extension(Path.GetExtension(item.FileName)))
         {
             var mp4Files = new List<string>();
             var mp4Parser = new MP4Parser(item.FileName);
@@ -1045,7 +1062,7 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
 
     private static async Task RunOcrTesseract(IOcrSubtitle imageSubtitles, BatchConvertItem item, Iso639Dash2LanguageCode? sourceLanguage, CancellationToken cancellationToken)
     {
-        var tesseractOcr = new TesseractOcr();
+        var tesseractOcr = new TesseractOcr(imageSubtitles);
         var language = string.IsNullOrEmpty(Se.Settings.Tools.BatchConvert.TesseractLanguage) ? "eng" : Se.Settings.Tools.BatchConvert.TesseractLanguage;
         language = BatchOcrLanguage.ForTesseract(sourceLanguage, language, Se.TesseractModelFolder);
         var engineMode = Se.Settings.Tools.BatchConvert.TesseractEngineMode;
@@ -2134,7 +2151,10 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
 
         if (_config.TargetFormatName == FormatVobSub)
         {
-            exportHandler = new ExportHandlerVobSub();
+            exportHandler = new ExportHandlerVobSub
+            {
+                Language = DvdSubtitleLanguage.GetLanguageOrNull(item.LanguageCode) ?? DvdSubtitleLanguage.English,
+            };
             extension = ".sub";
         }
 
@@ -2884,169 +2904,12 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
 
     private Subtitle MultipleReplace(Subtitle subtitle)
     {
-        if (!_config.MultipleReplace.IsActive)
+        if (_config.MultipleReplace.IsActive)
         {
-            return subtitle;
-        }
-
-        var replaceExpressions = BuildReplaceExpressions();
-
-        // Patterns the match timeout stopped. Retried on the next file - a pattern can be
-        // pathological on one line and harmless on the rest of the batch.
-        var timedOut = new HashSet<string>();
-
-        for (var i = 0; i < subtitle.Paragraphs.Count; i++)
-        {
-            var p = subtitle.Paragraphs[i];
-            var hit = false;
-            var newText = p.Text;
-            var ruleInfo = string.Empty;
-            foreach (var item in replaceExpressions)
-            {
-                if (item.WholeWordRegex != null)
-                {
-                    if (timedOut.Contains(item.FindWhat))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        if (item.WholeWordRegex.IsMatch(newText))
-                        {
-                            hit = true;
-                            ruleInfo = string.IsNullOrEmpty(ruleInfo) ? item.RuleInfo : $"{ruleInfo} + {item.RuleInfo}";
-
-                            // An evaluator so the replacement is literal text - a "$" in it is not a group reference.
-                            newText = item.WholeWordRegex.Replace(newText, _ => item.ReplaceWith);
-                        }
-                    }
-                    catch (RegexMatchTimeoutException)
-                    {
-                        SeLogger.Error($"Batch convert, multiple replace: {DescribeRule(item)} timed out on line {i + 1} - skipping it for the rest of this file");
-                        timedOut.Add(item.FindWhat);
-                    }
-                }
-                else if (item.SearchType == ReplaceExpression.SearchCaseSensitive)
-                {
-                    if (newText.Contains(item.FindWhat))
-                    {
-                        hit = true;
-                        ruleInfo = string.IsNullOrEmpty(ruleInfo) ? item.RuleInfo : $"{ruleInfo} + {item.RuleInfo}";
-                        newText = newText.Replace(item.FindWhat, item.ReplaceWith);
-                    }
-                }
-                else if (item.SearchType == ReplaceExpression.SearchRegEx)
-                {
-                    if (timedOut.Contains(item.FindWhat) ||
-                        !_compiledRegExList.TryGetValue(item.FindWhat, out var r))
-                    {
-                        continue; // pattern did not compile, or already gave up - both logged
-                    }
-
-                    try
-                    {
-                        if (r.IsMatch(newText))
-                        {
-                            var replaced = RegexUtils.ReplaceNewLineSafe(r, newText, item.ReplaceWith);
-                            hit = true;
-                            ruleInfo = string.IsNullOrEmpty(ruleInfo) ? item.RuleInfo : $"{ruleInfo} + {item.RuleInfo}";
-                            newText = replaced;
-                        }
-                    }
-                    catch (RegexMatchTimeoutException)
-                    {
-                        // Leave the line alone rather than the whole batch: the timeout already
-                        // cost five seconds here and every remaining line would cost the same.
-                        SeLogger.Error($"Batch convert, multiple replace: {DescribeRule(item)} timed out on line {i + 1} - skipping it for the rest of this file");
-                        timedOut.Add(item.FindWhat);
-                    }
-                }
-                else
-                {
-                    var index = newText.IndexOf(item.FindWhat, StringComparison.OrdinalIgnoreCase);
-                    if (index >= 0)
-                    {
-                        hit = true;
-                        ruleInfo = string.IsNullOrEmpty(ruleInfo) ? item.RuleInfo : $"{ruleInfo} + {item.RuleInfo}";
-                        do
-                        {
-                            newText = newText.Remove(index, item.FindWhat.Length).Insert(index, item.ReplaceWith);
-                            index = newText.IndexOf(item.FindWhat, index + item.ReplaceWith.Length,
-                                StringComparison.OrdinalIgnoreCase);
-                        } while (index >= 0);
-                    }
-                }
-            }
-
-            if (hit && newText != p.Text)
-            {
-                p.Text = newText;
-            }
+            _multipleReplaceApplier.Apply(subtitle);
         }
 
         return subtitle;
-    }
-
-    private HashSet<ReplaceExpression> BuildReplaceExpressions()
-    {
-        var replaceExpressions = new HashSet<ReplaceExpression>();
-        foreach (var category in Se.Settings.Edit.MultipleReplace.Categories.Where(p => p.IsActive))
-        {
-            foreach (var rule in category.Rules.Where(p => p.Active && !string.IsNullOrEmpty(p.Find)))
-            {
-                var isRegex = rule.Type.ToString() == ReplaceExpression.SearchTypeRegularExpression;
-                var findWhat = isRegex ? RegexUtils.FixNewLine(rule.Find) : rule.Find;
-                var replaceWith = isRegex ? RegexUtils.FixNewLine(rule.ReplaceWith) : rule.ReplaceWith;
-
-                var mpi = new ReplaceExpression(findWhat, replaceWith, rule.Type.ToString(), category.Name + ": " + rule.Description);
-                if (rule.WholeWord && !isRegex)
-                {
-                    // "Whole word" (#15510): "Zeyn" must not match inside "Zeynep" - the same regex
-                    // the Multiple replace window runs.
-                    mpi.WholeWordRegex = ReplaceExpression.CreateWholeWordRegex(findWhat, mpi.SearchType != ReplaceExpression.SearchCaseSensitive);
-                }
-
-                if (mpi.SearchType == ReplaceExpression.SearchRegEx && !_compiledRegExList.ContainsKey(findWhat))
-                {
-                    try
-                    {
-                        // With the match timeout, so a pattern with catastrophic backtracking cannot
-                        // stall the batch - the whole point of running it unattended.
-                        _compiledRegExList.Add(findWhat,
-                            new Regex(findWhat, RegexOptions.Compiled | RegexOptions.Multiline, RegexUtils.UserPatternMatchTimeout));
-                    }
-                    catch (ArgumentException exception)
-                    {
-                        // One saved rule that will not compile used to throw out of here and fail
-                        // every file in the batch with an opaque "parsing ..." status, naming
-                        // neither the rule nor the category. Skip the rule and carry on, the way
-                        // the Multiple replace window does (#13534).
-                        SeLogger.Error(exception, $"Batch convert, multiple replace: skipping rule with invalid regular expression '{findWhat}' in category '{category.Name}'");
-                        continue;
-                    }
-                }
-
-                replaceExpressions.Add(mpi);
-            }
-        }
-
-        return replaceExpressions;
-    }
-
-    /// <summary>
-    /// A rule named so the log pinpoints it. RuleInfo is "category: description" and a description
-    /// is optional - and not unique when it is there - so the pattern is what actually identifies
-    /// the rule in the user's list.
-    /// </summary>
-    internal static string DescribeRule(ReplaceExpression item)
-    {
-        var info = (item.RuleInfo ?? string.Empty).TrimEnd();
-        info = info.TrimEnd(':').TrimEnd();
-
-        return string.IsNullOrEmpty(info)
-            ? $"rule '{item.FindWhat}'"
-            : $"rule '{item.FindWhat}' ({info})";
     }
 
     private Subtitle RemoveFormatting(Subtitle subtitle)
@@ -4157,14 +4020,28 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
                 }
             },
         };
-        var translatedSubtitle = await doAutoTranslate.DoTranslate(subtitle, _config.AutoTranslate.SourceLanguage, CurrentTargetLanguage,
-            _config.AutoTranslate.Translator, cancellationToken);
+        // A busy server (429/503...) is retried after a wait instead of failing the file
+        // (#17087); show the wait in the row, or a long run looks stalled. The next progress
+        // percent replaces it.
+        List<TranslateRow> translatedSubtitle;
+        var retried = false;
+        using (TransientHttpRetry.Listen(args =>
+               {
+                   retried = true;
+                   lastPercent = -1; // the next progress call writes its percent over this
+                   var reason = args.StatusCode.HasValue ? ((int)args.StatusCode.Value).ToString(CultureInfo.InvariantCulture) : args.ErrorMessage ?? string.Empty;
+                   item.Status = string.Format(Se.Language.Translate.RetryingInXSeconds, reason, (int)Math.Ceiling(args.Delay.TotalSeconds), args.Retry, args.MaxRetries);
+               }))
+        {
+            translatedSubtitle = await doAutoTranslate.DoTranslate(subtitle, _config.AutoTranslate.SourceLanguage, CurrentTargetLanguage,
+                _config.AutoTranslate.Translator, cancellationToken);
+        }
 
         // Translating is only one step of the run - the item still goes through the remaining
         // convert functions and the save before it can say "Converted". Leaving the last progress
         // value up would show a finished-looking "Translating: 100%" for that whole stretch, so put
         // the row back in the state a non-translating item is in for the rest of the pipeline.
-        if (lastPercent >= 0)
+        if (lastPercent >= 0 || retried)
         {
             item.Status = statusBeforeTranslate;
         }
@@ -4489,7 +4366,15 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
         }
 
         var languagePart = includesLanguage ? string.Empty : GetLanguagePostFix(item);
-        if (languagePart.Length > 0 && fileName.EndsWith(languagePart, StringComparison.InvariantCultureIgnoreCase))
+        if (languagePart.Length > 0 && _config.AutoTranslate.IsActive && string.IsNullOrEmpty(item.TrackNumber) &&
+            string.IsNullOrEmpty(item.OutputFileName))
+        {
+            // The configured format wins. Keep the suffix separate for collision counters.
+            var name = SubtitleFileNameLanguage.Parse(fileName);
+            fileName = name.BaseName;
+            languagePart = name.Separator + languagePart.Substring(1) + name.TrailingFlags;
+        }
+        else if (languagePart.Length > 0 && fileName.EndsWith(languagePart, StringComparison.InvariantCultureIgnoreCase))
         {
             languagePart = string.Empty; // base name already carries the language token
         }
@@ -4500,7 +4385,12 @@ public class BatchConverter : IBatchConverter, IFixCallbacks
         }
 
         var outputFileName = Path.Combine(outputFolder, fileName + languagePart + targetExtension);
-        if (!_handedOutOutputFileNames.Contains(outputFileName))
+        // Later tracks still need both source files, even when overwrite is enabled.
+        var isVobSubSource = IsVobSub(item) && !string.IsNullOrEmpty(item.TrackNumber) &&
+                             Path.GetFullPath(outputFileName).Equals(Path.GetFullPath(item.FileName), StringComparison.OrdinalIgnoreCase);
+        // Replacing a language tag can select another input. Keep explicit no-suffix saves in place.
+        var isTranslationInput = languagePart.Length > 0 && _translationInputs.Contains(Path.GetFullPath(outputFileName));
+        if (!isVobSubSource && !isTranslationInput && !_handedOutOutputFileNames.Contains(outputFileName))
         {
             if (targetExtension != string.Empty && !File.Exists(outputFileName) && Directory.Exists(outputFolder))
             {

@@ -9,7 +9,7 @@ public class SeAudioToText
 
     // Must be one of the WhisperChoice constants - the engine lookup in SpeechToTextViewModel
     // matches on ISpeechToTextEngine.Choice/Name, so an unknown value selects no engine at all.
-    public string WhisperChoice { get; set; } = WhisperChoices.CrispAsrParakeet;
+    public string WhisperChoice { get; set; } = WhisperChoices.CrispAsrCohere;
 
     public bool WhisperAddLanguageCodeToFileName { get; set; }
 
@@ -59,7 +59,6 @@ public class SeAudioToText
     public string CommandLineParameterCrispAsrMega { get; set; } = "--max-len 50 --split-on-punct";
     public string CommandLineParameterCrispAsrMossDiarize { get; set; } = "--max-len 50 --split-on-punct";
     public string CommandLineParameterCrispAsrSenseVoice { get; set; } = "--max-len 50 --split-on-punct";
-    public string CommandLineParameterCrispAsrArk { get; set; } = "--max-len 50 --split-on-punct";
     public string CommandLineParameterCrispAsrVoxtral { get; set; } = "--max-len 50 --split-on-punct";
     public string CrispAsrForcedAligner { get; set; } = "built-in";
     public bool CrispAsrIsolateSpeech { get; set; }
@@ -97,4 +96,19 @@ public class SeAudioToText
 
     public bool WhisperPostProcessingChangeUnderlineToColor { get; set; }
     public string WhisperPostProcessingChangeUnderlineToColorColor { get; set; } = Colors.Red.FromColorToHex();
+
+    /// <summary>
+    /// Run "Fix common errors" with the profile below as the last post-processing step (#17520).
+    /// </summary>
+    public bool WhisperPostProcessingFixCommonErrors { get; set; }
+
+    /// <summary>
+    /// Name of the Fix common errors profile to use - empty means the last used FCE profile.
+    /// </summary>
+    public string WhisperPostProcessingFixCommonErrorsProfile { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Run the saved Multiple replace rules (active categories) on the transcript (#17588).
+    /// </summary>
+    public bool WhisperPostProcessingMultipleReplace { get; set; }
 }

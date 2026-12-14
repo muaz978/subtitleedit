@@ -5,6 +5,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -21,7 +22,7 @@ using System.Runtime.CompilerServices;
 
 namespace Nikse.SubtitleEdit.Logic;
 
-public static class UiTheme
+public static partial class UiTheme
 {
     private static IStyle? _themeOverrideStyle;
     private static IStyle? _layoutScaleMenuStyle;
@@ -43,6 +44,7 @@ public static class UiTheme
     public const string ThemeNameNord = "Nord";
     public const string ThemeNameMidnightCinema = "MidnightCinema";
     public const string ThemeNameSakura = "Sakura";
+    public const string ThemeNameBrownForest = "Brown Forest";
 
     /// <summary>
     /// The themes the "Cycle theme" shortcut steps through, in the Settings order. System is left
@@ -51,7 +53,7 @@ public static class UiTheme
     public static readonly string[] CycleThemeNames =
     [
         ThemeNameLight, ThemeNameDark, ThemeNameClassic, ThemeNamePastel, ThemeNameNord,
-        ThemeNameMidnightCinema, ThemeNameSakura,
+        ThemeNameMidnightCinema, ThemeNameSakura, ThemeNameBrownForest,
     ];
 
     /// <summary>The theme after <paramref name="currentTheme"/> in <see cref="CycleThemeNames"/>.</summary>
@@ -74,6 +76,15 @@ public static class UiTheme
     public const string WaveformBackgroundFileName = "WaveformBackground.png";
 
     public static Fluent2Theme? FluentTheme { get; set; }
+
+    internal static Fluent2Theme CreateFluentTheme()
+    {
+        var theme = new Fluent2Theme();
+        // Keep platform key names and macOS symbols. Only translate the Shift modifier.
+        theme.Resources["KeyGestureConverter"] = new FuncValueConverter<KeyGesture, string?>(gesture =>
+            gesture?.ToString("p", null).Replace("Shift+", Se.Language.Options.Shortcuts.Shift + "+"));
+        return theme;
+    }
 
     public static string ThemeName
     {
@@ -103,13 +114,12 @@ public static class UiTheme
     }
 
     /// <summary>
-    /// True for every dark theme - Dark, Nord and Midnight Cinema. The last two are fixed-palette
-    /// variants of Dark: same Fluent dark variant and dark syntax colors, their own colors.
+    /// True for the default dark theme and fixed palettes that use the Fluent dark variant.
     /// </summary>
     public static bool IsDarkThemeEnabled()
     {
         var themeName = ThemeName;
-        return themeName == ThemeNameDark || themeName == ThemeNameNord || themeName == ThemeNameMidnightCinema;
+        return themeName is ThemeNameDark or ThemeNameNord or ThemeNameMidnightCinema or ThemeNameBrownForest;
     }
 
     /// <summary>
@@ -125,6 +135,11 @@ public static class UiTheme
         {
             var themeName = ThemeName;
             var folder = Path.Combine(Se.ThemesFolder, themeName);
+            if (GetStudioPalette(themeName) != null)
+            {
+                folder = Path.Combine(Se.ThemesFolder, IsDarkThemeEnabled() ? ThemeNameDark : ThemeNameLight);
+            }
+
             if (!ThemeIcon.Exists(folder, "Open"))
             {
                 // A theme (or a theme's icons, as with Pastel's and Nord's once art-only folders)
@@ -155,6 +170,13 @@ public static class UiTheme
     public static void SetCurrentTheme()
     {
         var themeSetting = Se.Settings.Appearance.Theme;
+        themeSetting = themeSetting switch
+        {
+            "Fjord" => ThemeNameBrownForest,
+            "Sandstone" => ThemeNameLight,
+            _ => themeSetting,
+        };
+        Se.Settings.Appearance.Theme = themeSetting;
 
         // Unsubscribe from any previous theme change event
         if (_themeChangeSubscription != null)
@@ -182,6 +204,16 @@ public static class UiTheme
         {
             Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
             ApplyLighterDark();
+        }
+        else if (GetStudioPalette(themeSetting) is { } studioPalette)
+        {
+            Application.Current!.RequestedThemeVariant = studioPalette.IsDark ? ThemeVariant.Dark : ThemeVariant.Light;
+            if (studioPalette.IsDark)
+            {
+                ApplyLighterDark();
+            }
+
+            ApplyStudioPalette(studioPalette);
         }
         else if (themeSetting == ThemeNameNord)
         {
@@ -902,6 +934,11 @@ public static class UiTheme
             ["TextControlForegroundPointerOver"] = foregroundBrush,
             ["TextControlForegroundFocused"] = foregroundBrush,
             ["TextControlForegroundDisabled"] = foregroundBrush,
+
+            // Keep the combo box hover/pressed fills opaque, like its normal one. The theme's own are
+            // a faint white, and animating between opaque and see-through colors flashes light gray.
+            ["ComboBoxBackgroundPointerOver"] = EditorChrome.HoverBrush,
+            ["ComboBoxBackgroundPressed"] = EditorChrome.MenuBrush,
         };
         Application.Current.Resources.MergedDictionaries.Add(_resourceOverrides);
 
@@ -1284,6 +1321,13 @@ public static class UiTheme
         _resourceOverrides["SystemAccentColorDark1"] = Color.FromRgb(0xC9, 0x8A, 0x2E);
         _resourceOverrides["SystemAccentColorDark2"] = Color.FromRgb(0xA8, 0x71, 0x24);
         _resourceOverrides["SystemAccentColorDark3"] = Color.FromRgb(0x87, 0x59, 0x1B);
+
+        // Fluent's list selection is the accent at 60-80% opacity: amber over the near-black
+        // background gave a mid brown that the cream text reached only 3.9:1 on (#17584).
+        // Solid deep ambers keep the warm look at 7:1 selected, AA when hovered or pressed.
+        _resourceOverrides["SystemControlHighlightListAccentLowBrush"] = new SolidColorBrush(MidnightCinemaSelectedRowColor);
+        _resourceOverrides["SystemControlHighlightListAccentMediumBrush"] = new SolidColorBrush(MidnightCinemaSelectedRowHoverColor);
+        _resourceOverrides["SystemControlHighlightListAccentHighBrush"] = new SolidColorBrush(MidnightCinemaSelectedRowPressedColor);
 
         _resourceOverrides["ButtonBackground"] = new SolidColorBrush(button);
         _resourceOverrides["ButtonBackgroundPointerOver"] = new SolidColorBrush(buttonHover);
@@ -1802,6 +1846,11 @@ public static class UiTheme
     internal static Color GetDarkThemeBackgroundColor()
     {
         var theme = Se.Settings.Appearance.Theme;
+        if (theme == ThemeNameBrownForest)
+        {
+            return BrownForestPalette.Background;
+        }
+
         if (theme == ThemeNameNord)
         {
             return NordBackgroundColor;
@@ -1866,6 +1915,9 @@ public static class UiTheme
     internal static readonly Color MidnightCinemaForegroundColor = Color.FromRgb(0xEC, 0xE6, 0xD9);
     internal static readonly Color MidnightCinemaHeaderColor = Color.FromRgb(0x1E, 0x1B, 0x24);
     internal static readonly Color MidnightCinemaAccentColor = Color.FromRgb(0xE8, 0xA3, 0x3D);
+    internal static readonly Color MidnightCinemaSelectedRowColor = Color.FromRgb(0x5E, 0x44, 0x19);
+    internal static readonly Color MidnightCinemaSelectedRowHoverColor = Color.FromRgb(0x6A, 0x4D, 0x1D);
+    internal static readonly Color MidnightCinemaSelectedRowPressedColor = Color.FromRgb(0x76, 0x56, 0x22);
     private static readonly Color MidnightCinemaAlternatingRowColor = Color.FromRgb(0x1A, 0x17, 0x20);
     internal static readonly Color SakuraBackgroundColor = Color.FromRgb(0xFF, 0xF7, 0xF9);
     internal static readonly Color SakuraForegroundColor = Color.FromRgb(0x3A, 0x2A, 0x31);
@@ -1879,6 +1931,11 @@ public static class UiTheme
     public static string GetGridAlternatingRowColorHex(bool isDark)
     {
         var theme = Se.Settings.Appearance.Theme;
+        if (GetStudioPalette(theme) is { } palette)
+        {
+            return palette.Stripe.FromColorToHex();
+        }
+
         if (!isDark)
         {
             return theme == ThemeNameSakura
@@ -1963,6 +2020,7 @@ public static class UiTheme
             ThemeNameSakura => SakuraWaveformColors,
             ThemeNameNord => NordWaveformColors,
             ThemeNamePastel => PastelWaveformColors,
+            ThemeNameBrownForest => BrownForestPalette.Waveform,
             _ => null,
         };
     }
@@ -1984,6 +2042,12 @@ public static class UiTheme
     /// </summary>
     public static Bitmap? GetThemeArt(string fileName)
     {
+        if (GetStudioPalette(ThemeName) != null)
+        {
+            // Brown Forest draws its own player artwork and keeps the empty waveform plain.
+            return null;
+        }
+
         var path = GetThemeArtPath(fileName);
         if (ThemeArtCache.TryGetValue(path, out var cached))
         {
@@ -2020,12 +2084,21 @@ public static class UiTheme
             return GetDarkThemeForegroundColor();
         }
 
-        return ThemeName == ThemeNameSakura ? SakuraForegroundColor : Colors.Black;
+        return ThemeName switch
+        {
+            ThemeNameSakura => SakuraForegroundColor,
+            _ => Colors.Black,
+        };
     }
 
     public static Color GetDarkThemeForegroundColor()
     {
         var theme = Se.Settings.Appearance.Theme;
+        if (theme == ThemeNameBrownForest)
+        {
+            return BrownForestPalette.Foreground;
+        }
+
         if (theme == ThemeNameNord)
         {
             return NordForegroundColor;

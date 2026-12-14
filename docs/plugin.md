@@ -154,11 +154,12 @@ The manifest lets Subtitle Edit list the plugin in its menus without launching i
 | `menu`         | no       | Intended menu group: `Tools` (default), `File`, `Sync`, `Translate`, `SpellCheck`, or `Assa`. Currently every plugin is listed under a single top-level **Plugins** menu; `menu`-based routing is planned. |
 | `shortcut`     | no       | Suggested keyboard shortcut, e.g. `Control+Shift+U` (modifiers `Control`/`Ctrl`, `Shift`, `Alt`, `Win`/`Cmd` plus one key). Applied as the default binding the first time the plugin is seen, unless the chord is already taken. Users can change it in Options > Shortcuts > Plugins. |
 | `minSeVersion` | no       | Minimum supported Subtitle Edit version. |
-| `icon`         | no       | Icon file name, relative to the plugin folder. |
+| `icon`         | no       | Icon file name (`.png` or `.svg`), relative to the plugin folder. Used for the plugin's toolbar button: users can show any plugin in the toolbar via **Options → Settings → Toolbar** and pick one of twelve built-in icons or this one, which is the default when present. Use a 32×32 image with a transparent background that reads on both light and dark themes. Requires Subtitle Edit 5.5.0 beta 22 or later. |
 | `executables`  | yes\*    | Native executable file names per OS, relative to the plugin folder. |
 | `runtime`      | no       | Set to `"dotnet"` to launch via the shared .NET runtime instead of a native exe. |
 | `entry`        | no       | Entry `.dll` (relative to the plugin folder), used with `runtime: "dotnet"`. |
 | `batch`        | no       | `true` when the plugin supports **Batch convert**: it handles the `batch` and `configure` request types (see [Batch convert](#batch-convert)). Default `false`. |
+| `allowEmptySubtitle` | no | `true` lets the plugin run from the Plugins menu when no subtitle is loaded (e.g. an importer that creates the lines). The request then has an empty `subtitle.paragraphs` and `selectedIndices`. Default `false`: Subtitle Edit shows "No subtitle loaded" instead. Requires Subtitle Edit 5.5.0 beta 22 or later. |
 
 \* Provide either `executables` **or** `runtime` + `entry`. A `dotnet` plugin is
 launched as `dotnet <entry> <requestFilePath>`.

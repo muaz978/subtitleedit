@@ -1,0 +1,118 @@
+using Nikse.SubtitleEdit.Core.Common;
+using Nikse.SubtitleEdit.Core.Interfaces;
+using Nikse.SubtitleEdit.Core.SubtitleFormats;
+using System;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Nikse.SubtitleEdit.Logic;
+
+internal sealed class SubtitleFileWriter
+{
+    // A manual save can follow an auto-save while the first write is still in flight.
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    internal async Task<bool> WriteBinaryAsync(string fileName, Subtitle subtitle, IBinaryPersistableSubtitle binaryFormat, SubtitleFormat? sourceFormat)
+    {
+        // EBU STL needs a UI helper to resolve its header; reuse the same one as File > Export.
+        if (binaryFormat is Ebu)
+        {
+            Ebu.EbuUiHelper ??= new UiEbuSaveHelper();
+        }
+
+        // The format combo holds its own Pac instance with no code page - write a PAC with
+        // the code page(s) it was opened with (a Greek PAC was saved as Latin, all "?").
+        if (binaryFormat.GetType() == typeof(Pac) && sourceFormat is Pac loadedPac &&
+            loadedPac.GetType() == typeof(Pac) && loadedPac.CodePage >= 0)
+        {
+            binaryFormat = new Pac { CodePage = loadedPac.CodePage, SecondaryCodePage = loadedPac.LoadedSecondaryCodePage };
+        }
+
+        using var ms = new MemoryStream();
+        if (!binaryFormat.Save(fileName, ms, subtitle, batchMode: true))
+        {
+            return false;
+        }
+
+        await WriteAsync(fileName, ms.WriteTo);
+        return true;
+    }
+
+    internal Task WriteTextAsync(string path, string text, TextEncoding selected) =>
+        WriteTextAsync(path, text, selected.IsUtf8
+            ? new UTF8Encoding(selected.DisplayName == TextEncoding.Utf8WithBom)
+            : selected.Encoding);
+
+    internal Task WriteTextAsync(string path, string text, Encoding encoding) =>
+        WriteAsync(path, stream =>
+        {
+            using var writer = new StreamWriter(stream, encoding, leaveOpen: true);
+            writer.Write(text);
+        });
+
+    internal async Task WriteAsync(string path, Action<Stream> write)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            await Task.Run(() => Write(path, write));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static void Write(string path, Action<Stream> write)
+    {
+        var target = new FileInfo(path);
+        if (target.LinkTarget != null)
+        {
+            target = (FileInfo)target.ResolveLinkTarget(returnFinalTarget: true)!;
+        }
+
+        // Replacing a directory entry on Unix can bypass a read-only file's permissions.
+        if (target.Exists)
+        {
+            using var check = target.Open(FileMode.Open, FileAccess.Write, FileShare.Read);
+        }
+
+        var temp = Path.Combine(target.DirectoryName!, Path.GetRandomFileName());
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows() && target.Exists)
+        {
+            options.UnixCreateMode = target.UnixFileMode;
+        }
+
+        var stream = new FileStream(temp, options);
+        try
+        {
+            using (stream)
+            {
+                write(stream);
+                stream.Flush(flushToDisk: true);
+            }
+
+            if (target.Exists)
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(temp, target.UnixFileMode);
+                }
+
+                File.Replace(temp, target.FullName, null);
+            }
+            else
+            {
+                File.Move(temp, target.FullName);
+            }
+        }
+        catch
+        {
+            try { File.Delete(temp); } catch { /* Preserve the original save error. */ }
+            throw;
+        }
+    }
+}

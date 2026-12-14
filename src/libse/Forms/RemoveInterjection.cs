@@ -21,9 +21,32 @@ namespace Nikse.SubtitleEdit.Core.Forms
         public IList<string> InterjectionsSkipIfStartsWith { get; set; }
 
         /// <summary>
+        /// Optional punctuation an interjection must have around it, keyed by the word
+        /// (case-insensitive). A word that is not a key matches whatever punctuation follows.
+        /// </summary>
+        public IDictionary<string, IList<InterjectionPunctuationRule>> PunctuationRules { get; set; }
+
+        /// <summary>
         /// Text from which the interjections will be removed from.
         /// </summary>
         public string Text { get; set; }
+    }
+
+    /// <summary>
+    /// Punctuation that must come before and/or after an interjection for it to count, from a
+    /// dictionary entry such as "hein ?" (Suffix "?") or "¡Ay!" (Prefix "¡", Suffix "!").
+    /// In many languages a word is only an interjection with certain punctuation (#12065).
+    /// </summary>
+    public class InterjectionPunctuationRule
+    {
+        public string Prefix { get; }
+        public string Suffix { get; }
+
+        public InterjectionPunctuationRule(string prefix, string suffix)
+        {
+            Prefix = prefix ?? string.Empty;
+            Suffix = suffix ?? string.Empty;
+        }
     }
 
     public class RemoveInterjection
@@ -42,6 +65,116 @@ namespace Nikse.SubtitleEdit.Core.Forms
         private static Regex GetWordBoundaryRegex(string word)
         {
             return InterjectionRegexCache.GetOrAdd(word, w => new Regex("\\b" + Regex.Escape(w) + "\\b", RegexOptions.Compiled));
+        }
+
+        // Bounds-safe "temp.Substring(start).StartsWith(value)": a removal just above can leave
+        // temp shorter than the index of the interjection in the original text.
+        private static bool StartsWithAt(string s, int start, string value)
+        {
+            return start >= 0 && start <= s.Length && s.AsSpan(start).StartsWith(value.AsSpan(), StringComparison.Ordinal);
+        }
+
+        private const string InterjectionPunctuationChars = "¡¿!?.…,;:";
+
+        private static bool HasRequiredPunctuation(IDictionary<string, IList<InterjectionPunctuationRule>> rules, string word, string text, int index)
+        {
+            if (rules == null || !rules.TryGetValue(word, out var wordRules) || wordRules == null || wordRules.Count == 0)
+            {
+                return true;
+            }
+
+            var before = NormalizeEllipsis(PunctuationBefore(text, index));
+            var after = NormalizeEllipsis(PunctuationAfter(text, index + word.Length));
+            foreach (var rule in wordRules)
+            {
+                if (before.EndsWith(NormalizeEllipsis(rule.Prefix), StringComparison.Ordinal) &&
+                    after.StartsWith(NormalizeEllipsis(rule.Suffix), StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // "..." and "…" are the same thing in a dictionary entry and in a subtitle.
+        internal static string NormalizeEllipsis(string s)
+        {
+            return s.Replace("...", "…");
+        }
+
+        // The run of punctuation right after the word, skipping spaces (French "hein ?") and
+        // formatting tags ("hein</i> ?").
+        private static string PunctuationAfter(string text, int start)
+        {
+            var i = SkipSpacesAndTagsForward(text, start);
+            var end = i;
+            while (end < text.Length && InterjectionPunctuationChars.IndexOf(text[end]) >= 0)
+            {
+                end++;
+            }
+
+            return text.Substring(i, end - i);
+        }
+
+        // The run of punctuation right before the word ("¡Ay", "¡ Ay", "¡<i>Ay").
+        private static string PunctuationBefore(string text, int end)
+        {
+            var i = SkipSpacesAndTagsBackward(text, end);
+            var start = i;
+            while (start > 0 && InterjectionPunctuationChars.IndexOf(text[start - 1]) >= 0)
+            {
+                start--;
+            }
+
+            return text.Substring(start, i - start);
+        }
+
+        private static bool IsInlineSpace(char c)
+        {
+            return c == ' ' || c == '\t' || c == '\u00A0' || c == '\u202F' || c == '\u2009';
+        }
+
+        private static int SkipSpacesAndTagsForward(string text, int i)
+        {
+            while (i < text.Length)
+            {
+                if (IsInlineSpace(text[i]))
+                {
+                    i++;
+                }
+                else if (text[i] == '<' && text.IndexOf('>', i) is var close && close > i)
+                {
+                    i = close + 1;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            return i;
+        }
+
+        private static int SkipSpacesAndTagsBackward(string text, int i)
+        {
+            while (i > 0)
+            {
+                if (IsInlineSpace(text[i - 1]))
+                {
+                    i--;
+                }
+                else if (text[i - 1] == '>' && text.LastIndexOf('<', i - 1) is var open && open >= 0)
+                {
+                    i = open;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            return i;
         }
 
         public string Invoke(InterjectionRemoveContext context)
@@ -63,6 +196,11 @@ namespace Nikse.SubtitleEdit.Core.Forms
                     {
                         var regex = GetWordBoundaryRegex(s);
                         var match = regex.Match(text);
+                        while (match.Success && !HasRequiredPunctuation(context.PunctuationRules, s, text, match.Index))
+                        {
+                            match = match.NextMatch();
+                        }
+
                         if (match.Success)
                         {
                             var index = match.Index;
@@ -90,6 +228,11 @@ namespace Nikse.SubtitleEdit.Core.Forms
                             if (index == 0 && temp.StartsWith("... ", StringComparison.Ordinal))
                             {
                                 temp = temp.Remove(0, 4);
+                            }
+                            else if (index == 0 && temp.StartsWith("… ", StringComparison.Ordinal))
+                            {
+                                // The single-character ellipsis gets the same treatment as "..." (#12065)
+                                temp = temp.Remove(0, 2);
                             }
 
                             if (index == 1 && temp.StartsWith("¿, ", StringComparison.Ordinal))
@@ -121,21 +264,38 @@ namespace Nikse.SubtitleEdit.Core.Forms
                             {
                                 temp = temp.Remove(3, 4);
                             }
+                            else if (index == 3 && temp.StartsWith("<i>… ", StringComparison.Ordinal))
+                            {
+                                temp = temp.Remove(3, 2);
+                            }
 
-                            if (index > 2 && temp.Substring(index - 2).StartsWith(", ..."))
+                            if (index > 2 && StartsWithAt(temp, index - 2, ", ..."))
+                            {
+                                temp = temp.Remove(index - 2, 2);
+                                removeAfter = false;
+                            }
+                            else if (index > 2 && StartsWithAt(temp, index - 2, ", …"))
                             {
                                 temp = temp.Remove(index - 2, 2);
                                 removeAfter = false;
                             }
 
-                            if (index > 2 && " \r\n".Contains(text.Substring(index - 1, 1)) && temp.Substring(index).StartsWith("... ", StringComparison.Ordinal))
+                            if (index > 2 && " \r\n".Contains(text.Substring(index - 1, 1)) && StartsWithAt(temp, index, "... "))
                             {
                                 temp = temp.Remove(index, 4);
                             }
+                            else if (index > 2 && " \r\n".Contains(text.Substring(index - 1, 1)) && StartsWithAt(temp, index, "… "))
+                            {
+                                temp = temp.Remove(index, 2);
+                            }
 
-                            if (index > 4 && temp.Substring(index - 4).StartsWith("\n<i>... ", StringComparison.Ordinal))
+                            if (index > 4 && StartsWithAt(temp, index - 4, "\n<i>... "))
                             {
                                 temp = temp.Remove(index, 4);
+                            }
+                            else if (index > 4 && StartsWithAt(temp, index - 4, "\n<i>… "))
+                            {
+                                temp = temp.Remove(index, 2);
                             }
 
                             if (index > 2 && temp.Substring(index - 2).StartsWith("? ?", StringComparison.Ordinal))
@@ -427,6 +587,11 @@ namespace Nikse.SubtitleEdit.Core.Forms
                                 }
 
                                 var preNoTags = HtmlUtil.RemoveHtmlTags(pre, true).Trim();
+
+                                // An ellipsis before a lowercase interjection is a pause inside the
+                                // sentence ("Il est… euh, parti."), not its end: keep the next word's case.
+                                var midSentenceEllipsis = char.IsLower(s[0]) &&
+                                                          (preNoTags.EndsWith("...", StringComparison.Ordinal) || preNoTags.EndsWith('…'));
                                 if (temp.Length > 0 &&
                                     (preNoTags.Length == 0 ||
                                      preNoTags == "-" ||
@@ -438,7 +603,7 @@ namespace Nikse.SubtitleEdit.Core.Forms
                                      preNoTags.EndsWith("! -", StringComparison.Ordinal) ||
                                      preNoTags.EndsWith("? -", StringComparison.Ordinal) ||
                                      preNoTags.EndsWith(Environment.NewLine + "-", StringComparison.Ordinal) ||
-                                     preNoTags.HasSentenceEnding() &&
+                                     preNoTags.HasSentenceEnding() && !midSentenceEllipsis &&
                                      (temp[0].ToString(CultureInfo.InvariantCulture) != temp[0].ToString(CultureInfo.InvariantCulture).ToUpperInvariant())
                                      || temp[0] == '¡' || temp[0] == '¿'))
                                 {

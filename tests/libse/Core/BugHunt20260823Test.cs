@@ -1,3 +1,4 @@
+using System.Globalization;
 using Nikse.SubtitleEdit.Core.Common;
 using Nikse.SubtitleEdit.Core.SubtitleFormats;
 using SkiaSharp;
@@ -64,6 +65,52 @@ public class BugHunt20260823Test
         var s = new Subtitle(new List<Paragraph> { new Paragraph("I-if you say so.", 0, 2000) });
         fc.Fix(s);
         Assert.Equal("I-If you say so.", s.Paragraphs[0].Text);
+    }
+
+    [Fact]
+    public void FixCasing_TurkishCulture_KeepsCapitalI()
+    {
+        var oldCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+
+            var fc = new FixCasing("en") { FixNormal = true, Format = new SubRip() };
+            var s = new Subtitle(new List<Paragraph> { new Paragraph("I-if you say so.", 0, 2000) });
+            fc.Fix(s);
+            Assert.Equal("I-If you say so.", s.Paragraphs[0].Text);
+
+            var s2 = new Subtitle(new List<Paragraph> { new Paragraph("How are you? I am fine.", 0, 2000) });
+            fc.Fix(s2);
+            Assert.Equal("How are you? I am fine.", s2.Paragraphs[0].Text);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = oldCulture;
+        }
+    }
+
+    // The name step after Turkish lowercasing: "ırmak" (dotless i) must still match "Irmak",
+    // through both the name list and the name index.
+    [Fact]
+    public void StrippableText_FixCasing_MatchesNameWithTurkishDotlessI()
+    {
+        var st = new StrippableText("ırmak geldi.");
+        st.FixCasing(new List<string> { "Irmak" }, true, false, false, string.Empty);
+        Assert.Equal("Irmak geldi.", st.MergedString);
+
+        var st2 = new StrippableText("dedi ki ışık geldi.");
+        st2.FixCasing(new NameListIndex(new[] { "Işık" }), true, false, false, string.Empty);
+        Assert.Equal("dedi ki Işık geldi.", st2.MergedString);
+
+        // 'ı' is not 'i': "arı" (bee) must not become the name "Ari".
+        var st3 = new StrippableText("bir arı geldi.");
+        st3.FixCasing(new NameListIndex(new[] { "Ari" }), true, false, false, string.Empty);
+        Assert.Equal("bir arı geldi.", st3.MergedString);
+
+        var st4 = new StrippableText("bir arı geldi.");
+        st4.FixCasing(new List<string> { "Ari" }, true, false, false, string.Empty);
+        Assert.Equal("bir arı geldi.", st4.MergedString);
     }
 
     [Fact]

@@ -94,7 +94,7 @@ Good to know:
 
 ## Video Player
 
-- **Video player** — Which player to use: **libmpv - OpenGL**, **libmpv - Native Window ID rendering** (not macOS), **libmpv - Software rendering (slow)**, **libVLC - Native Window ID rendering** (Windows and Linux), **FFmpeg**, and **libmpv - Metal (experimental, needs restart)** (macOS only)
+- **Video player** — Which player to use: **libmpv - OpenGL**, **libmpv - Native Window ID rendering** (not macOS), **libmpv - Software rendering (slow)**, **libVLC - Native Window ID rendering** (Windows and Linux), **FFmpeg**, and **libmpv - Metal (needs restart)** (default on macOS)
 - **Video controls** (order and visibility of the controls under the video, see [Video Player](video-player.md#video-controls)), **Hide video controls in full-screen**, **Auto-open video file when opening subtitle**
 - **Show style dialog when opening a second subtitle file**, **Remember second subtitle file**
 - **Deinterlace video** — **Off**, **Auto (interlaced frames only)** or **Always** (mpv)
@@ -118,7 +118,7 @@ Good to know:
 - **Invert mouse-wheel**, **Mouse-wheel sets video position**, **Mouse-wheel video position step**
 - **Center video position also while paused**, **Select current subtitle also while paused**, **Draw grid lines**
 - **Remember zoom (horizontal and vertical)** — Off by default
-- **Use experimental fast renderer**
+- **Use Skia renderer** — On by default. Clear this checkbox to use the classic renderer.
 - **Show # + Duration** and **Show Chars/sec** — The number/duration footer and chars/sec line drawn on each cue in the waveform
 - **Show bookmarks** — A bookmark tag with the first line of the note on each bookmarked cue in the waveform
 - **Waveform text font size**, **Waveform text font bold** and the full color set — text, waveform, subtitle background, background, selected subtitle background, selected, cursor/head, shot change, left/right border, fancy high color. Color themes can be imported and exported

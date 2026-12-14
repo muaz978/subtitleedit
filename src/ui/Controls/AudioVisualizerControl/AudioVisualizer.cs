@@ -1104,8 +1104,10 @@ public partial class AudioVisualizer : Control
         }
 
         var point = e.GetPosition(this);
-        if (TryToggleSelection(e.KeyModifiers, point))
+        if (IsToggleSelectionModifier(e.KeyModifiers, OperatingSystem.IsMacOS()))
         {
+            // Consume the shortcut even on empty space so it never changes timing.
+            ToggleSelectionAt(point);
             e.Handled = true;
             return;
         }
@@ -1182,54 +1184,28 @@ public partial class AudioVisualizer : Control
         }
     }
 
-    /// <summary>
-    /// The modifier that adds a line to / removes it from the selection with a click on the line:
-    /// Ctrl on Windows and Linux, Cmd or Shift on macOS (#17119).
-    /// </summary>
     internal static bool IsToggleSelectionModifier(KeyModifiers modifiers, bool isMac)
     {
-        if (modifiers.HasFlag(KeyModifiers.Alt))
-        {
-            return false;
-        }
-
-        var shift = modifiers.HasFlag(KeyModifiers.Shift);
-        if (isMac)
-        {
-            return !modifiers.HasFlag(KeyModifiers.Control) && modifiers.HasFlag(KeyModifiers.Meta) != shift;
-        }
-
-        return modifiers.HasFlag(KeyModifiers.Control) && !shift;
+        var primary = isMac ? KeyModifiers.Meta : KeyModifiers.Control;
+        return modifiers == (primary | KeyModifiers.Alt);
     }
 
-    /// <summary>
-    /// Whether a toggle-modifier click on <paramref name="hit"/> toggles its selection. A click on
-    /// the one selected line keeps the older meaning of these modifiers - set that line's start
-    /// (Shift) or end (Ctrl/Cmd) at the click - so it does not toggle.
-    /// </summary>
-    internal static bool ShouldToggleSelection(IReadOnlyList<SubtitleLineViewModel> selected, SubtitleLineViewModel? hit)
+    private void ToggleSelectionAt(Point point)
     {
-        return hit != null && !(selected.Count == 1 && ReferenceEquals(selected[0], hit));
-    }
-
-    private bool TryToggleSelection(KeyModifiers modifiers, Point point)
-    {
-        if (OnToggleSelection == null || IsReadOnly || EditOriginalTimeCodes ||
-            !IsToggleSelectionModifier(modifiers, OperatingSystem.IsMacOS()))
+        if (OnToggleSelection == null || IsReadOnly || EditOriginalTimeCodes)
         {
-            return false;
+            return;
         }
 
         var hit = HitTestParagraph(point);
-        if (!ShouldToggleSelection(AllSelectedParagraphs, hit))
+        if (hit == null || (AllSelectedParagraphs.Count == 1 && ReferenceEquals(AllSelectedParagraphs[0], hit)))
         {
-            return false;
+            return;
         }
 
         _audioVisualizerLastScroll = 0;
-        OnToggleSelection.Invoke(this, new ParagraphEventArgs(RelativeXPositionToSeconds(point.X), hit!));
+        OnToggleSelection.Invoke(this, new ParagraphEventArgs(RelativeXPositionToSeconds(point.X), hit));
         InvalidateVisual();
-        return true;
     }
 
     public const double MinZoomFactor = 0.1;
@@ -1536,7 +1512,7 @@ public partial class AudioVisualizer : Control
 
         if (isMove && isClick)
         {
-            // A toggle-selection click is handled by the Tapped that follows (TryToggleSelection)
+            // A toggle-selection click is handled by the Tapped that follows (ToggleSelectionAt)
             // and does not seek.
             if (OnVideoPositionChanged != null && !IsToggleSelectionModifier(e.KeyModifiers, OperatingSystem.IsMacOS()))
             {
@@ -2985,14 +2961,10 @@ public partial class AudioVisualizer : Control
     // texts per frame was a FormattedText (and a full text layout) 60 times a second for strings
     // that only change with the UI language.
     private readonly Dictionary<string, FormattedText> _hintButtonTexts = new(2);
-    internal static readonly Color HintButtonBackgroundColor = Color.FromArgb(200, 30, 30, 30);
-    internal static readonly Color HintButtonHoverBackgroundColor = Color.FromArgb(230, 60, 60, 60);
-    internal static readonly Color HintButtonBorderColor = Color.FromArgb(120, 220, 220, 220);
-    internal static readonly Color HintButtonHoverBorderColor = Color.FromArgb(220, 240, 240, 240);
-    private static readonly IBrush _hintButtonBackground = new ImmutableSolidColorBrush(HintButtonBackgroundColor);
-    private static readonly IBrush _hintButtonHoverBackground = new ImmutableSolidColorBrush(HintButtonHoverBackgroundColor);
-    private static readonly IPen _hintButtonBorder = new ImmutablePen(new ImmutableSolidColorBrush(HintButtonBorderColor), 1);
-    private static readonly IPen _hintButtonHoverBorder = new ImmutablePen(new ImmutableSolidColorBrush(HintButtonHoverBorderColor), 1);
+    private static readonly IBrush _hintButtonBackground = new ImmutableSolidColorBrush(SkiaHintButton.BackgroundColor);
+    private static readonly IBrush _hintButtonHoverBackground = new ImmutableSolidColorBrush(SkiaHintButton.HoverBackgroundColor);
+    private static readonly IPen _hintButtonBorder = new ImmutablePen(new ImmutableSolidColorBrush(SkiaHintButton.BorderColor), 1);
+    private static readonly IPen _hintButtonHoverBorder = new ImmutablePen(new ImmutableSolidColorBrush(SkiaHintButton.HoverBorderColor), 1);
 
     private FormattedText GetHintButtonText(string text)
     {

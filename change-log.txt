@@ -3,6 +3,154 @@ Subtitle Edit Changelog
 
 -----------------------------------------------------------------------------------------------------
 
+v5.5.0-rc5 (14th of December 2026)
+
+* Use the Skia waveform renderer by default
+* Smooth waveform scrolling and playhead movement during playback
+* Keep narrow waveform peaks at full height when zoomed out
+* On macOS, use mpv Metal with automatic hardware decoding by default
+* Add OpenAI-compatible vision models to OCR and Video OCR
+* Add PaddleOCR-VL 1.8 to llama.cpp OCR
+* Reduce thick lettering when preparing VobSub images for Tesseract
+* Keep WebVTT cues with identical time codes separate unless merging is enabled
+* Prevent batch translation from overwriting input files or earlier translations
+* Preserve subtitle titles and language labels in translated file names
+* Speed up editing, searching and syntax highlighting
+* Fix caret position after collapsing a right-to-left selection
+* Fix Batch Convert handling of mixed-case MP4 extensions
+* Keep the Batch Convert format list width stable while scrolling
+* Fix CSV import in Multiple replace and waveform cache cleanup in Settings
+* Translate more labels in Settings, OCR, export and speech dialogs
+* Add a standalone browser editor prototype
+* Update German translation - thx FunkyKnilch
+* Update Italian translation - thx bovirus
+* Update Japanese translation - thx hisui3393
+
+
+-----------------------------------------------------------------------------------------------------
+
+v5.5.0-rc4 (13th of December 2026)
+
+* Search backups and preview subtitle changes before restoring
+* Add a shortcut for two-point sync using typed start times
+* Speed up MKV subtitle extraction on network shares - thx lukastribus
+* Preserve language suffix formatting in file names - thx l0uev4-lab
+* Crisp ASR Parakeet adds Haas-ja Dialogue for Japanese - thx gojetablade
+* Add a Multiple replace settings button to Speech to text
+* Remember the input language across speech engines - thx rRobis
+* Restore waveform Ctrl+Click to set the end time - thx kadrimarzouki
+* Use Ctrl+Alt+Click to select multiple subtitles on the waveform
+* Protect subtitle files from incomplete saves
+* Keep edits made during a save marked as unsaved
+* Fix binary exports and show save errors in Split subtitle
+* Join subtitles after the last cue ends, even when cues overlap
+* Fix Bridge gaps losing changes on a quick OK
+* Remove dialogue dashes when splitting across blank lines - thx kadrimarzouki
+* Batch OCR keeps VobSub tracks and their languages separate
+* Keep OCR spelling highlights when toggling bold or italics
+* Avoid splitting English words like "drugstore" in OCR - thx fraternl
+* Fix right-to-left word selection and inline grid editing - thx OmrSi
+* Stop the grid jumping when the window regains focus - thx OmrSi
+* Scroll Text and Original to the top on row changes - thx OmrSi
+* Restore grid colors after error highlighting
+* Keep minimum gaps when importing rule profiles
+* Update Chinese (Simplified) translation - thx emsb8888-prog
+* Update German translation - thx FunkyKnilch
+* Update Japanese translation - thx hisui3393
+* Update Korean translation - thx 12si27
+
+
+-----------------------------------------------------------------------------------------------------
+
+v5.5.0-rc3 (12th of December 2026)
+
+* Speech to text: optionally run Multiple replace on the transcript - thx Soren90912
+* seconv: "improve-time-codes" command for forced-alignment retiming
+* Improve time codes: stricter forced alignment safeguards, download Parakeet Ultra F16 by default
+* Auto-translate: retry on a busy server (429/503) instead of failing the file - thx verbal666
+* seconv: retry llama.cpp/Ollama OCR on a busy server - thx verbal666
+* Rule profiles: keep minimum gap in both ms and frames - thx torvchen
+* Video preview: separate vertical and horizontal margin - thx kadrimarzouki
+* Message box: access keys for Yes/No buttons - thx l0uev4-lab
+* Import SE4 "Play end of selection" shortcut - thx m0nkge
+* Linux desktop shortcut defaults (Ctrl+, / Ctrl+W / Ctrl+Q)
+* Readable text on error colors and accent fills, darker Midnight Cinema selection - thx hasmak-44
+* Faster original subtitle alignment and Portuguese region detection
+* Fix Amazon Transcribe import adding alternatives as duplicate cues - thx dsmolchanov
+* Fix interjections with punctuation and "…" not matched - thx l0uev4-lab
+* Fix Remove text for HI leaving a double dash when a dialog line wraps - thx kadrimarzouki
+* Fix OCR window text box font - thx darnn
+* Fix dialogs cropped on the right at 175% Windows scaling
+* Update CrispASR to v0.8.59
+* Update German translation - thx FunkyKnilch
+* Update Italian translation - thx bovirus
+* Update Japanese translation - thx hisui3393
+* Update Polish translation - thx potplayer-fanpack
+
+
+-----------------------------------------------------------------------------------------------------
+
+v5.5.0-rc2 (10th of December 2026)
+
+* New theme "Brown Forest" and animated empty video backdrops (Settings > Appearance)
+* Speech to text: optional "Fix common errors" post-processing step - thx verbal666
+* Speech to text: "Single words" toggle for Crisp ASR - thx Varnyth
+* Speech to text: Crisp ASR listed first, models sorted by WER
+* Azure speech to text: CJK spacing, console log and phrase list
+* Warn before saving characters the encoding cannot hold - thx cosstell62-hash
+* ASSA Set position: apply to all selected lines - thx itusharkn
+* Burn-in: choose audio track - thx yfrausti
+* Burn-in: show the subtitle preview with the ffmpeg video player - thx thelabcat
+* Point sync via other: scroll left grid to match other-grid selection - thx baelisar
+* Modify selection: show matching line count - thx OmrSi
+* Up/Down on first/last line moves caret to start/end of text box - thx OmrSi
+* Multiple replace: merge categories and remove duplicate rules
+* Plugins: progress for "Update all", keep install/data paths inside plugin folders
+* Show "*" for unsaved changes in the macOS title bar
+* Load waveform on startup when the video player is undocked
+* Declare IMSC 1.1 profile in Timed Text IMSC 1.1 output - thx accessallareas
+* Fix whole word find/replace with white space or symbols in find text - thx freitasferreiramariajesus
+* Fix going to a subtitle's start not showing its first frame - thx rRobis
+* Fix plugin windows transparent in dark theme - thx bichitoxxx
+* Fix italic right-to-left text clipped in grid - thx MoBit65
+* Fix ASSA color tag values invisible in light theme - thx rRobis
+* Fix caret position lost when toggling dialog dashes - thx OmrSi
+* Fix RTL word selection and Ctrl+Backspace eating a space - thx OmrSi
+* Fix video offset in frame mode with "keep time codes" - thx OmrSi
+* Fix culture-sensitive regex matching and casing - thx irfankarabacak
+* Fix combo box hover flash in dark themes - thx pdjdev
+* Update CrispASR to v0.8.58
+* Update audio.cpp to v0.9.8
+* Update German translation - thx FunkyKnilch
+* Update Italian translation - thx bovirus
+* Update Japanese translation - thx hisui3393
+* Update Korean translation - thx 12si27
+* Update Polish translation - thx potplayer-fanpack
+
+
+-----------------------------------------------------------------------------------------------------
+
+v5.5.0-rc1 (8th of December 2026)
+
+* Speech to text: Azure Speech (MAI-Transcribe) engine - thx Soren90912
+* Speech to text: Cohere Transcribe 2 replaces Cohere 1 and is the new default model - thx Oplay66
+* Plugins: toolbar buttons with theme icons - thx Quaraxkad
+* Plugins: can opt in to running with no subtitle loaded - thx Quaraxkad
+* Bookmarks: red, yellow and purple colors
+* Option to ignore font size when showing formatting in subtitle grid - thx rRobis
+* Copy-paste translate: guard against stale clipboard and better line-count matching
+* Original subtitle: align lines in order and follow time offsets - thx bichitoxxx
+* Faster original-subtitle waveform cues
+* Fix Beautify/Improve time codes requiring a waveform in the layout - thx moob158
+* Fix typing with fcitx input methods on Linux for non-CJK locales - thx dzungtvd
+* Update CrispASR to v0.8.57
+* Update yt-dlp to 2026.12.06
+* Update German translation - thx FunkyKnilch
+* Update Japanese translation - thx hisui3393
+
+
+-----------------------------------------------------------------------------------------------------
+
 v5.5.0-beta21 (6th of December 2026)
 
 * Layout 14: dubbing workspace with script view, voices per actor, progress and approve/re-voice

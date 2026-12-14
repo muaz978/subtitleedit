@@ -32,11 +32,11 @@
         public const string CrispAsrMega = "Crisp ASR Mega";
         public const string CrispAsrMossDiarize = "Crisp ASR MOSS Diarize";
         public const string CrispAsrSenseVoice = "Crisp ASR SenseVoice";
-        public const string CrispAsrArk = "Crisp ASR ARK";
         public const string CrispAsrVoxtral = "Crisp ASR Voxtral";
         public const string OpenAiCompatible = "OpenAI Compatible";
         public const string OpenRouter = "OpenRouter";
         public const string DashScopeQwen3 = "Alibaba Qwen3-ASR";
         public const string GoogleCloud = "Google Cloud Speech-to-Text";
+        public const string AzureSpeech = "Azure Speech (MAI-Transcribe)";
     }
 }

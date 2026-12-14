@@ -238,20 +238,6 @@ public class OcrSubtitleBdn : IOcrSubtitle
         }
     }
 
-    /// <summary>RGB-only packed value in the bitmap's native lane order (alpha lane zero).</summary>
-    private static uint PackRgb(SKColor c, bool swapRedBlue)
-    {
-        return swapRedBlue
-            ? (uint)(c.Red << 16) | (uint)(c.Green << 8) | c.Blue
-            : (uint)(c.Blue << 16) | (uint)(c.Green << 8) | c.Red;
-    }
-
-    /// <summary>Full ARGB packed value in the bitmap's native lane order.</summary>
-    private static uint Pack(SKColor c, bool swapRedBlue)
-    {
-        return (uint)(c.Alpha << 24) | PackRgb(c, swapRedBlue);
-    }
-
     /// <summary>
     /// Returns a 32-bit-per-pixel readable view of <paramref name="bitmap"/> - the bitmap
     /// itself when it already qualifies, otherwise a converted copy the caller must dispose

@@ -1585,17 +1585,17 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
             batchItem.Status = "-";
         }
 
-        _batchConverter.Initialize(config);
-        var start = DateTime.UtcNow.Ticks;
-
-        IsProgressVisible = true;
-        IsConverting = true;
-        AreControlsEnabled = false;
         // Snapshot the job list: the loop below runs on a background thread while
         // BatchItems stays live in the UI, where header-click sorting (and re-filtering)
         // rebuilds the collection in place - enumerating the live collection there
         // could throw mid-run. Status updates still reach the grid per item.
         var itemsToConvert = BatchItems.ToList();
+        _batchConverter.Initialize(config, itemsToConvert.Select(item => item.FileName));
+        var start = DateTime.UtcNow.Ticks;
+
+        IsProgressVisible = true;
+        IsConverting = true;
+        AreControlsEnabled = false;
         ProgressMaxValue = itemsToConvert.Count;
         var preventSleep = Se.Settings.Tools.BatchConvert.PreventSleep;
         _ = Task.Run(async () =>
@@ -2207,7 +2207,7 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
             item.Format == BatchConverter.FormatUmdVideo ||
             item.Format == BatchConverter.FormatDvdSup ||
             item.Format == BatchConverter.FormatBdnXml ||
-            item.Format == BatchConverter.FormatVobSub)
+            BatchConverter.IsVobSub(item))
         {
             return true;
         }
@@ -2396,14 +2396,6 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
         return result.SelectedStyle.Name;
     }
 
-
-    [RelayCommand]
-    private void CancelConvert()
-    {
-        _cancellationTokenSource.Cancel();
-        StopLocalLlamaCppServer();
-        IsConverting = false;
-    }
 
     [RelayCommand]
     private async Task OpenOutputFolder()
@@ -2888,8 +2880,10 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
             {
                 // A few workers hide per-file latency (network share, USB/HDD), and results come
                 // back in file order, batched - one UI update per ~100 ms instead of two per file.
+                var inputs = NormalizeVobSubPairs(fileNames);
+                Dispatcher.UIThread.Post(() => AddingFilesProgressMax = inputs.Count);
                 BatchConvertFileLoader.Load(
-                    fileNames,
+                    inputs,
                     AddFile,
                     BatchConvertFileLoader.DefaultMaxDegreeOfParallelism,
                     BatchConvertFileLoader.DefaultFlushInterval,
@@ -2903,7 +2897,7 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
                         }
 
                         AddingFilesProgressValue = progress.CompletedCount;
-                        AddingFilesStatus = string.Format("{0}/{1}: {2}", progress.CompletedCount, fileNames.Count, Path.GetFileName(progress.CurrentFileName));
+                        AddingFilesStatus = string.Format("{0}/{1}: {2}", progress.CompletedCount, inputs.Count, Path.GetFileName(progress.CurrentFileName));
                     }),
                     token);
             }
@@ -3008,6 +3002,49 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
         }
     }
 
+    internal static IReadOnlyList<string> NormalizeVobSubPairs(IReadOnlyList<string> files)
+    {
+        if (!files.Any(f => f.EndsWith(".idx", StringComparison.OrdinalIgnoreCase)))
+        {
+            return files;
+        }
+
+        var paths = new HashSet<string>(files, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var result = new List<string>();
+        foreach (var file in files)
+        {
+            if (file.EndsWith(".idx", StringComparison.OrdinalIgnoreCase))
+            {
+                var sub = Path.ChangeExtension(file, ".sub");
+                if (!File.Exists(sub))
+                {
+                    sub = Path.ChangeExtension(file, ".SUB");
+                }
+
+                try
+                {
+                    if (File.Exists(sub) && FileUtil.IsVobSub(sub))
+                    {
+                        if (!paths.Contains(sub))
+                        {
+                            result.Add(sub);
+                        }
+
+                        continue;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Let the normal file loader handle an unreadable pair.
+                }
+            }
+
+            result.Add(file);
+        }
+
+        return result;
+    }
+
     // Parses a file and returns the resulting item(s) without touching any shared collection,
     // so it is safe to call from several background threads at once (see BatchConvertFileLoader).
     // Callers append the returned items to _allBatchItems and the visible BatchItems on the UI
@@ -3037,6 +3074,28 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
 
         if (ext == ".sub" && FileUtil.IsVobSub(fileName))
         {
+            var idxPath = BatchConverter.GetVobSubIndexPath(fileName);
+            if (File.Exists(idxPath))
+            {
+                // Ignore empty language declarations. A single track keeps the old output name.
+                var tracks = new Core.VobSub.Idx(idxPath).IdxParagraphs.DistinctBy(p => p.TrackIndex).ToList();
+                if (tracks.Count > 1)
+                {
+                    foreach (var track in tracks)
+                    {
+                        var number = track.TrackIndex.ToString(CultureInfo.InvariantCulture);
+                        added.Add(new BatchConvertItem(fileName, fileInfo.Length,
+                            $"{BatchConverter.FormatVobSub} - {track.LanguageCode} #{number}", null)
+                        {
+                            TrackNumber = number,
+                            LanguageCode = track.LanguageCode,
+                        });
+                    }
+
+                    return added;
+                }
+            }
+
             format = BatchConverter.FormatVobSub;
         }
 
@@ -3109,7 +3168,7 @@ public partial class BatchConvertViewModel : ObservableObject, IClosingCleanup
                 }
             }
         }
-        else if (ext == ".mp4" || ext == ".m4v" || ext == ".m4s" || ext == ".mov" || ext == ".3gp" || ext == ".m4a" || ext == ".m4b" || ext == ".cmaf")
+        else if (BatchConverter.IsMp4Extension(ext))
         {
             var mp4Files = new List<string>();
             var mp4Parser = new MP4Parser(fileName);

@@ -2,6 +2,7 @@
 using Nikse.SubtitleEdit.Controls.AudioVisualizerControl;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace Nikse.SubtitleEdit.Logic.Config;
 
@@ -35,9 +36,12 @@ public class SeWaveform
     public bool DrawGridLines { get; set; }
 
     /// <summary>
-    /// Draw the waveform with the experimental SkiaSharp renderer
+    /// Draw the waveform with the SkiaSharp renderer
     /// (<c>SkiaAudioVisualizer</c>) instead of the Avalonia one.
     /// </summary>
+    // Older files saved UseSkiaRenderer=false by default. A new key lets upgrades
+    // start with Skia and keeps any later choice of the classic renderer.
+    [JsonPropertyName("UseSkiaWaveformRenderer")]
     public bool UseSkiaRenderer { get; set; }
 
     public bool FocusTextBoxAfterInsertNew { get; set; }
@@ -178,7 +182,7 @@ public class SeWaveform
         RememberZoom = false;
         ZoomFactor = 1.0;
         VerticalZoomFactor = 1.0;
-        UseSkiaRenderer = false;
+        UseSkiaRenderer = true;
         FocusTextBoxAfterInsertNew = true;
         SpectrogramCombinedWaveformHeight = 50;
         WaveformTextFontSize = 10;

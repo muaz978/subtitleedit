@@ -4,7 +4,10 @@ using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Nikse.SubtitleEdit;
 using Nikse.SubtitleEdit.Features.Main;
+using Nikse.SubtitleEdit.Core.Common;
+using Nikse.SubtitleEdit.Logic;
 using Nikse.SubtitleEdit.Logic.Config;
+using Nikse.SubtitleEdit.Logic.UndoRedo;
 using System.Reflection;
 
 namespace UITests.Features.Main;
@@ -96,6 +99,50 @@ public class VideoOffsetSaveTests : IDisposable
         return (vm, fileName);
     }
 
+    [AvaloniaFact]
+    public async Task AutoSave_RejectsOversizeSccAndResumesAfterCorrection()
+    {
+        var (vm, fileName) = await OpenAsync("00:00:01,000", "00:00:03,000");
+        var before = File.ReadAllBytes(fileName);
+        vm.SelectedSubtitleFormat = vm.SubtitleFormats.First(f => f is Nikse.SubtitleEdit.Core.SubtitleFormats.ScenaristClosedCaptions);
+        typeof(MainViewModel).GetField("_lastOpenSaveFormat", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .SetValue(vm, vm.SelectedSubtitleFormat);
+        Task<bool> AutoSave() => (Task<bool>)typeof(MainViewModel)
+            .GetMethod("SaveSubtitle", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(vm, new object[] { true })!;
+
+        vm.Subtitles[1].Text = new string('a', 33);
+        Assert.False(await AutoSave());
+        Assert.Equal(before, File.ReadAllBytes(fileName));
+        Assert.True(vm.HasChanges());
+        Assert.Contains("#2", vm.AutoSaveWarning);
+        vm.ReviewAutoSaveWarningCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(vm.Subtitles[1], vm.SelectedSubtitle);
+
+        vm.Subtitles[1].Text = "Corrected";
+        Assert.True(await AutoSave());
+        Assert.False(vm.HasChanges());
+        Assert.NotEqual(before, File.ReadAllBytes(fileName));
+    }
+
+    [AvaloniaFact]
+    public async Task EditDuringSave_RemainsDirtyUntilNextSave()
+    {
+        var (vm, fileName) = await OpenAsync("00:00:01,000", "00:00:03,000");
+        vm.Subtitles[0].Text = "Saved version";
+        var save = vm.CommandFileSaveCommand.ExecuteAsync(null);
+        vm.Subtitles[0].Text = "New edit";
+        await save;
+
+        Assert.Contains("Saved version", File.ReadAllText(fileName));
+        Assert.True(vm.HasChanges());
+
+        await vm.CommandFileSaveCommand.ExecuteAsync(null);
+        Assert.Contains("New edit", File.ReadAllText(fileName));
+        Assert.False(vm.HasChanges());
+    }
+
     private static void Invoke(MainViewModel vm, string method, params object[] args)
     {
         typeof(MainViewModel)
@@ -171,6 +218,69 @@ public class VideoOffsetSaveTests : IDisposable
         Assert.Equal(OneSecond, FirstRowStart(vm));
         Assert.Equal(OneSecond.TotalMilliseconds, FirstSavedStartMs(vm));
         Assert.False(vm.HasChanges());
+    }
+
+    // One undo change-detection tick, as UndoRedoManager.CheckForChanges runs it: a state the
+    // undo list already holds is left alone, anything else goes to OnChangeDetected first - which
+    // in frame mode snaps the lines re-timed since the last recorded step.
+    private static void RunChangeDetectionTick(MainViewModel vm)
+    {
+        var manager = (IUndoRedoManager)typeof(MainViewModel)
+            .GetField("_undoRedoManager", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .GetValue(vm)!;
+        var hash = vm.GetUndoRedoHash();
+        if (manager.UndoList.Any(item => item.Hash == hash))
+        {
+            return;
+        }
+
+        ((IUndoRedoClient)vm).OnChangeDetected(manager.UndoList.LastOrDefault());
+    }
+
+    private static SettingsScope FrameModeAt25Fps()
+    {
+        var scope = new SettingsScope("General.UseFrameMode", "General.CurrentFrameRate");
+        Se.Settings.General.UseFrameMode = true;
+        Se.Settings.General.CurrentFrameRate = 25;
+        Configuration.Settings.General.CurrentFrameRate = 25;
+        return scope;
+    }
+
+    [AvaloniaFact]
+    public async Task FrameMode_KeepingExistingTimeCodes_WithAnOffsetOffTheFrameGrid_LeavesTheFileAlone()
+    {
+        // #17552: "relative to current video position" makes an offset that is almost never a
+        // whole number of frames. The rows moved by it, and frame mode snapped every one of them
+        // to frames on the next detection tick - so the saved time codes moved (5000 -> 5002 ms)
+        // and the file showed as modified with "Keep existing time codes" on.
+        using var _ = FrameModeAt25Fps();
+        var (vm, _) = await OpenAsync("00:00:05,000", "00:00:07,000");
+        var before = vm.GetSaveSubtitle().Paragraphs.Select(p => (p.StartTime.TotalMilliseconds, p.EndTime.TotalMilliseconds)).ToList();
+
+        ApplyOffset(vm, TimeSpan.FromMilliseconds(-7123), keepTimeCodes: true);
+        RunChangeDetectionTick(vm);
+
+        var after = vm.GetSaveSubtitle().Paragraphs.Select(p => (p.StartTime.TotalMilliseconds, p.EndTime.TotalMilliseconds)).ToList();
+        Assert.Equal(before, after);
+        Assert.False(vm.HasChanges());
+    }
+
+    [AvaloniaFact]
+    public async Task FrameMode_ARetimedLine_SnapsToTheFramesTheGridShows()
+    {
+        // The rows are video-relative; the grid shows, and a save writes, "time + offset". With
+        // an offset off the frame grid, snapping the row time itself put the line between the
+        // frames the user sees.
+        using var _ = FrameModeAt25Fps();
+        var (vm, _) = await OpenAsync("00:00:05,000", "00:00:07,000");
+        ApplyOffset(vm, TimeSpan.FromMilliseconds(7123), keepTimeCodes: false);
+
+        vm.Subtitles[0].SetTimes(TimeSpan.FromMilliseconds(3000), TimeSpan.FromMilliseconds(4000));
+        RunChangeDetectionTick(vm);
+
+        var saved = vm.GetSaveSubtitle().Paragraphs[0];
+        Assert.Equal(TimeSpan.FromMilliseconds(saved.StartTime.TotalMilliseconds), FrameModeTimeSnapper.Snap(TimeSpan.FromMilliseconds(saved.StartTime.TotalMilliseconds)));
+        Assert.Equal(TimeSpan.FromMilliseconds(saved.EndTime.TotalMilliseconds), FrameModeTimeSnapper.Snap(TimeSpan.FromMilliseconds(saved.EndTime.TotalMilliseconds)));
     }
 
     [AvaloniaFact]

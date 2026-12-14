@@ -145,6 +145,14 @@ internal sealed class ConvertCommand : AsyncCommand<ConvertCommand.Settings>
         [Description("Prompt for --ocr-engine=llamacpp/ollama (or a path to a text file holding it); {language} is replaced with --ocr-language. Default: the same prompt as the OCR window")]
         public string? OcrPrompt { get; init; }
 
+        [CommandOption("--ocr-retries|--ocrretries")]
+        [Description("--ocr-engine=llamacpp/ollama: times an image request is sent again when the server is busy (429, 502, 503 - e.g. llama-server still loading the model - 504, 408) or the connection drops, 0-100 (default: 3; 0 turns retrying off)")]
+        public int? OcrRetries { get; init; }
+
+        [CommandOption("--ocr-retry-delay|--ocrretrydelay")]
+        [Description("--ocr-engine=llamacpp/ollama: longest wait between retries in seconds, 0-3600 - the waits grow 5, 15, 45... up to this; a server's Retry-After header wins (default: 10)")]
+        public int? OcrRetryDelay { get; init; }
+
         [CommandOption("--dictionary-folder|--dictionaryfolder")]
         [Description("Folder with Hunspell dictionaries + *_OCRFixReplaceList.xml; enables the 'Fix common OCR errors' pass of --fix-common-errors")]
         public string? DictionaryFolder { get; init; }
@@ -228,6 +236,14 @@ internal sealed class ConvertCommand : AsyncCommand<ConvertCommand.Settings>
         [CommandOption("--translate-request-json|--translaterequestjson")]
         [Description("Advanced engines: extra request body fields as one JSON object (inline, starting with {, or the path to a .json file), merged into every request last so they win; a null value removes a field; messages and response_format cannot be set")]
         public string? TranslateRequestJson { get; init; }
+
+        [CommandOption("--translate-retries|--translateretries")]
+        [Description("Times a request that failed with a busy server (429, 502, 503, 504, 408) or a dropped connection is sent again before the file fails, 0-100 (default: 5; 0 turns retrying off)")]
+        public int? TranslateRetries { get; init; }
+
+        [CommandOption("--translate-retry-delay|--translateretrydelay")]
+        [Description("Longest wait between translate retries in seconds, 0-3600 - the waits grow 5, 15, 45... up to this; a server's Retry-After header wins (default: 60)")]
+        public int? TranslateRetryDelay { get; init; }
 
         [CommandOption("--offset")]
         [Description("Offset time (hh:mm:ss:ms)")]
@@ -608,6 +624,27 @@ internal sealed class ConvertCommand : AsyncCommand<ConvertCommand.Settings>
                 }
             }
 
+            // The retry options only mean something to the two OCR engines that talk to a server.
+            if (settings.OcrRetries.HasValue || settings.OcrRetryDelay.HasValue)
+            {
+                var isOllamaOcr = !string.IsNullOrWhiteSpace(settings.OcrEngine) &&
+                                  settings.OcrEngine.Trim().Equals("ollama", StringComparison.OrdinalIgnoreCase);
+                if (!isLlamaCppOcr && !isOllamaOcr)
+                {
+                    return Fail(settings, "--ocr-retries/--ocr-retry-delay require --ocr-engine:llamacpp or --ocr-engine:ollama.");
+                }
+
+                if (settings.OcrRetries is < 0 or > 100)
+                {
+                    return Fail(settings, "--ocr-retries must be between 0 and 100.");
+                }
+
+                if (settings.OcrRetryDelay is < 0 or > 3600)
+                {
+                    return Fail(settings, "--ocr-retry-delay must be between 0 and 3600 seconds.");
+                }
+            }
+
             // Validate the translate options: --translate-to is the trigger, the rest refine it.
             if (string.IsNullOrWhiteSpace(settings.TranslateTo) &&
                 (!string.IsNullOrWhiteSpace(settings.TranslateFrom) ||
@@ -622,10 +659,22 @@ internal sealed class ConvertCommand : AsyncCommand<ConvertCommand.Settings>
                  !string.IsNullOrWhiteSpace(settings.TranslateGlossary) ||
                  !string.IsNullOrWhiteSpace(settings.TranslateFormality) ||
                  settings.TranslateKeepLineBreaks.HasValue ||
-                 !string.IsNullOrWhiteSpace(settings.TranslateRequestJson)))
+                 !string.IsNullOrWhiteSpace(settings.TranslateRequestJson) ||
+                 settings.TranslateRetries.HasValue ||
+                 settings.TranslateRetryDelay.HasValue))
             {
                 return Fail(settings, "--translate-from/--translate-engine/--translate-url/--translate-model/--translate-api-key/--translate-prompt/" +
-                                      AutoTranslateRunner.AdvancedOptionNames + " require --translate-to:<language>.");
+                                      AutoTranslateRunner.AdvancedOptionNames + "/--translate-retries/--translate-retry-delay require --translate-to:<language>.");
+            }
+
+            if (settings.TranslateRetries is < 0 or > 100)
+            {
+                return Fail(settings, "--translate-retries must be between 0 and 100.");
+            }
+
+            if (settings.TranslateRetryDelay is < 0 or > 3600)
+            {
+                return Fail(settings, "--translate-retry-delay must be between 0 and 3600 seconds.");
             }
 
             if (!string.IsNullOrWhiteSpace(settings.TranslateEngine) && !AutoTranslateRunner.IsSupportedEngine(settings.TranslateEngine))
@@ -1073,6 +1122,8 @@ internal sealed class ConvertCommand : AsyncCommand<ConvertCommand.Settings>
                 OcrUrl = settings.OcrUrl,
                 OcrModel = settings.OcrModel,
                 OcrPrompt = AutoTranslateRunner.ReadPromptOption(settings.OcrPrompt, "--ocr-prompt", "{language}"),
+                OcrRetries = settings.OcrRetries,
+                OcrRetryDelay = settings.OcrRetryDelay,
                 TranslateTo = settings.TranslateTo,
                 TranslateFrom = settings.TranslateFrom,
                 TranslateEngine = settings.TranslateEngine,
@@ -1087,6 +1138,8 @@ internal sealed class ConvertCommand : AsyncCommand<ConvertCommand.Settings>
                 TranslateFormality = settings.TranslateFormality,
                 TranslateKeepLineBreaks = settings.TranslateKeepLineBreaks,
                 TranslateRequestJson = settings.TranslateRequestJson,
+                TranslateRetries = settings.TranslateRetries,
+                TranslateRetryDelay = settings.TranslateRetryDelay,
                 TranslateAdvancedSettings = advancedSettings,
                 TeletextOnly = settings.TeletextOnly,
                 TeletextOnlyPage = settings.TeletextOnlyPage,

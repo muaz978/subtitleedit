@@ -19,7 +19,13 @@ internal static class PluginThemeColorsFactory
         Color background;
         Color foreground;
 
-        if (isDark)
+        var palette = UiTheme.GetStudioPalette(themeName);
+        if (palette != null)
+        {
+            background = palette.Background;
+            foreground = palette.Foreground;
+        }
+        else if (isDark)
         {
             background = UiTheme.GetDarkThemeBackgroundColor();
             foreground = UiTheme.GetDarkThemeForegroundColor();
@@ -45,15 +51,24 @@ internal static class PluginThemeColorsFactory
             foreground = Color.FromRgb(0, 0, 0);
         }
 
+        // A plugin paints its window with these colors. A custom dark background with alpha
+        // below 255 (from the color picker or an SE 4 settings import) makes a Windows plugin
+        // window see-through, showing SE's grid and video behind its controls (#17522), so
+        // plugins always get opaque colors.
+        background = Opaque(background);
+        foreground = Opaque(foreground);
+
         return new PluginThemeColors
         {
             IsDark = isDark,
             BackgroundColor = background.FromColorToHex(),
             ForegroundColor = foreground.FromColorToHex(),
-            AccentColor = appearance.FocusedButtonBackgroundColor,
+            AccentColor = palette?.Accent.FromColorToHex() ?? appearance.FocusedButtonBackgroundColor,
             BackgroundColorLighter = UiUtil.LightenColor(background, 5).FromColorToHex(),
-            BackgroundColorHeader = UiUtil.LightenColor(background, 15).FromColorToHex(),
+            BackgroundColorHeader = (palette?.Header ?? UiUtil.LightenColor(background, 15)).FromColorToHex(),
             BookmarkColor = appearance.BookmarkColor,
         };
     }
+
+    private static Color Opaque(Color color) => Color.FromRgb(color.R, color.G, color.B);
 }

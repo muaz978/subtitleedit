@@ -46,7 +46,7 @@ You can use **File → Import → Image-based subtitle for edit...** to work/exp
 
 ### What video players are supported?
 Subtitle Edit supports:
-- **libmpv** — High-quality, wide format support (default). Several rendering modes: OpenGL, Native Window ID (not macOS), Software rendering, and on macOS **libmpv - Metal (experimental, needs restart)**
+- **libmpv** — High-quality, wide format support (default). Several rendering modes: OpenGL, Native Window ID (not macOS), Software rendering, and **libmpv - Metal (needs restart)** (default on macOS)
 - **libVLC** — Popular player, limited support in SE (Windows and Linux only)
 - **FFmpeg** — Plays video through FFmpeg (all platforms)
 
@@ -83,7 +83,7 @@ Subtitle Edit supports several local and downloadable speech-to-text engines:
 See [Speech to Text](features/speech-to-text.md) for details.
 - **OpenAI-compatible STT** — Send audio to any OpenAI-compatible speech endpoint
 - **Qwen3 ASR CPP** — Local GGUF-based engine (Windows, Linux, macOS)
-- **Crisp ASR** — Local engine with multiple backends (Parakeet, Canary, Cohere, Fire Red, Fun-ASR Nano, GigaAM, GLM, Granite, Qwen3, Mega, MOSS Diarize, Omni, Kyutai, SenseVoice, ARK, Voxtral) and a Forced-aligner picker (built-in / Canary CTC / Qwen3 / 12 wav2vec2 language aligners) for word-level timestamps
+- **Crisp ASR** — Local engine with multiple backends (Parakeet, Canary, Cohere, Fire Red, Fun-ASR Nano, GigaAM, GLM, Granite, Qwen3, Mega, MOSS Diarize, Omni, Kyutai, SenseVoice, Voxtral) and a Forced-aligner picker (built-in / Canary CTC / Qwen3 / 12 wav2vec2 language aligners) for word-level timestamps
 
 ### How do I use Speech to Text?
 1. Open a video file
@@ -187,7 +187,7 @@ With the native `.tar.gz` builds, Subtitle Edit uses the system libmpv. If it is
 - As a fallback, switch to **FFmpeg** under **Options → Settings → Video player**
 
 ### Video does not play on macOS
-The `.dmg` bundles libmpv and FFmpeg, so nothing needs to be installed. If video still does not show, try another player under **Options → Settings → Video player** (e.g. **FFmpeg**, or **libmpv - Metal (experimental, needs restart)** - restart Subtitle Edit after switching to it).
+The `.dmg` bundles libmpv and FFmpeg, so nothing needs to be installed. If video still does not show, try another player under **Options → Settings → Video player** (e.g. **FFmpeg**, or **libmpv - OpenGL** - restart Subtitle Edit after switching from Metal).
 
 ### Waveform is not showing
 - Ensure FFmpeg is installed and the path is set in settings

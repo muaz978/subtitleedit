@@ -132,6 +132,7 @@ using Nikse.SubtitleEdit.Features.Sync.ChangeSpeed;
 using Nikse.SubtitleEdit.Features.Sync.PointSync;
 using Nikse.SubtitleEdit.Features.Sync.PointSync.SetSyncPoint;
 using Nikse.SubtitleEdit.Features.Sync.PointSyncViaOther;
+using Nikse.SubtitleEdit.Features.Sync.TwoPointSync;
 using Nikse.SubtitleEdit.Features.Sync.VisualSync;
 using Nikse.SubtitleEdit.Features.Tools.AdjustDuration;
 using Nikse.SubtitleEdit.Features.Tools.ApplyDurationLimits;
@@ -291,7 +292,6 @@ public static class DependencyInjectionExtensions
         collection.AddTransient<ISpellCheckManager, SpellCheckManager>();
         collection.AddTransient<ISpellChecker, SpellCheckManager>();
         collection.AddTransient<ISplitManager, SplitManager>();
-        collection.AddTransient<ISubtitleFileService, SubtitleFileService>();
         collection.AddTransient<IThemeInitializer, ThemeInitializer>();
         collection.AddTransient<IUndoRedoManager, UndoRedoManager>();
         collection.AddTransient<IVideoPreviewSubtitle, VideoPreviewSubtitle>();
@@ -532,6 +532,7 @@ public static class DependencyInjectionExtensions
         collection.AddTransient<NOcrSettingsViewModel>();
         collection.AddTransient<NOcrTrainViewModel>();
         collection.AddTransient<LlamaCppOcrSettingsViewModel>();
+        collection.AddTransient<OpenAiCompatibleOcrSettingsViewModel>();
         collection.AddTransient<Features.Video.VideoOcr.EngineSettings.VideoOcrEngineSettingsViewModel>();
         collection.AddTransient<Features.Ocr.CrispEmbedSettings.CrispEmbedSettingsViewModel>();
         collection.AddTransient<LlamaCppEngineSettingsViewModel>();
@@ -658,6 +659,7 @@ public static class DependencyInjectionExtensions
         collection.AddTransient<TransparentSubtitlesViewModel>();
         collection.AddTransient<VideoControlsItemsViewModel>();
         collection.AddTransient<VideoPlayerUndockedViewModel>();
+        collection.AddTransient<TwoPointSyncViewModel>();
         collection.AddTransient<VisualSyncViewModel>();
         collection.AddTransient<VoiceSettingsViewModel>();
         collection.AddTransient<VoiceManagerViewModel>();

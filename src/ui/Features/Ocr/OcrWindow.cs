@@ -319,6 +319,13 @@ public class OcrWindow : Window
                 MakeEngineLabel(vm, Se.Language.General.Url, nameof(vm.IsOllamaVisible)),
                 MakeEngineTextBox(220, vm, nameof(vm.OllamaUrl), nameof(vm.IsOllamaVisible)),
 
+                // OpenAI Compatible API
+                MakeEngineLabel(vm, Se.Language.General.Language, nameof(vm.IsOpenAiCompatibleVisible)),
+                UiUtil.MakeComboBox(vm.OllamaLanguages, vm, nameof(vm.SelectedOllamaLanguage), nameof(vm.IsOpenAiCompatibleVisible))
+                    .WithWidth(100)
+                    .BindIsEnabled(vm, nameof(OcrViewModel.IsOcrRunning), InverseBooleanConverter.Instance),
+                MakeEngineToolButton(vm, IconNames.Settings, Se.Language.General.Settings, vm.ShowOpenAiCompatibleSettingsCommand, nameof(vm.IsOpenAiCompatibleVisible)),
+
                 // llama.cpp settings
                 MakeEngineLabel(vm, Se.Language.General.Language, nameof(vm.IsLlamaCppVisible)),
                 UiUtil.MakeComboBox(vm.OllamaLanguages, vm, nameof(vm.SelectedOllamaLanguage),
@@ -1512,9 +1519,9 @@ public class OcrWindow : Window
         styles.Add(Presenter(x => x.OfType<ToggleButton>().Class("tool").Class(":pressed"),
             (ContentPresenter.BackgroundProperty, EditorChrome.PressedBrush)));
         styles.Add(Presenter(x => x.OfType<ToggleButton>().Class("tool").Class(":checked"),
-            (ContentPresenter.BackgroundProperty, EditorChrome.AccentBrush), (ContentPresenter.ForegroundProperty, Brushes.White)));
+            (ContentPresenter.BackgroundProperty, EditorChrome.AccentFillBrush), (ContentPresenter.ForegroundProperty, Brushes.White)));
         styles.Add(Presenter(x => x.OfType<ToggleButton>().Class("tool").Class(":checked").Class(":pointerover"),
-            (ContentPresenter.BackgroundProperty, EditorChrome.AccentHoverBrush), (ContentPresenter.ForegroundProperty, Brushes.White)));
+            (ContentPresenter.BackgroundProperty, EditorChrome.AccentFillHoverBrush), (ContentPresenter.ForegroundProperty, Brushes.White)));
         styles.Add(Presenter(x => x.OfType<ToggleButton>().Class("tool").Class(":disabled"),
             (ContentPresenter.BackgroundProperty, Brushes.Transparent), (ContentPresenter.ForegroundProperty, EditorChrome.SeparatorBrush)));
 

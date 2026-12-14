@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Nikse.SubtitleEdit.Logic;
 using Nikse.SubtitleEdit.Logic.Config;
+using Nikse.SubtitleEdit.UiLogic.Http;
 
 namespace Nikse.SubtitleEdit.Features.Translate;
 
@@ -36,9 +37,12 @@ public class TranslateSettingsWindow : Window
         }
         else
         {
-            // No prompt: just the settings, sized to them
-            Width = MinWidth = 420;
-            SizeToContent = SizeToContent.Height;
+            // No prompt: just the settings, sized to them - in both directions, with the fixed
+            // width on the content (below). A fixed window Width with only the height sized to
+            // content kept its pixel width when the restored position put the dialog on a
+            // high-DPI monitor (175 %), so it came out ~280 wide and cropped the combo box and
+            // number fields; a content-sized width is re-fitted at the new scale.
+            SizeToContent = SizeToContent.WidthAndHeight;
             CanResize = false;
         }
 
@@ -75,6 +79,17 @@ public class TranslateSettingsWindow : Window
         maxBytesNumericUpDown.Classes.Add("field");
         AutomationProperties.SetName(maxBytesNumericUpDown, Se.Language.Translate.MaxBytesPerRequest);
 
+        var retryCountNumericUpDown = UiUtil.MakeNumericUpDownInt(0, 100, TransientHttpRetry.DefaultRetryCount, 120, vm, nameof(vm.RetryCount));
+        retryCountNumericUpDown.HorizontalAlignment = HorizontalAlignment.Left;
+        retryCountNumericUpDown.Classes.Add("field");
+        AutomationProperties.SetName(retryCountNumericUpDown, Se.Language.Translate.RetriesOnBusyServer);
+
+        var retryDelayNumericUpDown = UiUtil.MakeNumericUpDownInt(0, 3600, TransientHttpRetry.DefaultRetryDelaySeconds, 120, vm, nameof(vm.RetryDelaySeconds));
+        retryDelayNumericUpDown.Increment = 10;
+        retryDelayNumericUpDown.HorizontalAlignment = HorizontalAlignment.Left;
+        retryDelayNumericUpDown.Classes.Add("field");
+        AutomationProperties.SetName(retryDelayNumericUpDown, Se.Language.Translate.MaxSecondsBetweenRetries);
+
         var switchKeepMusicLines = EditorChrome.MakeSwitch(nameof(vm.KeepMusicLinesUntranslated), Se.Language.Translate.KeepMusicLinesUntranslated);
 
         var settingsRows = new StackPanel
@@ -85,6 +100,8 @@ public class TranslateSettingsWindow : Window
                 EditorChrome.MakeLabeledRow(Se.Language.Translate.LineMerge, comboMerge, LabelWidth, spacing: 6),
                 EditorChrome.MakeLabeledRow(Se.Language.Translate.DelayInSecondsBetweenRequests, delayNumericUpDown, LabelWidth, spacing: 6),
                 EditorChrome.MakeLabeledRow(Se.Language.Translate.MaxBytesPerRequest, maxBytesNumericUpDown, LabelWidth, spacing: 6),
+                EditorChrome.MakeLabeledRow(Se.Language.Translate.RetriesOnBusyServer, retryCountNumericUpDown, LabelWidth, spacing: 6),
+                EditorChrome.MakeLabeledRow(Se.Language.Translate.MaxSecondsBetweenRetries, retryDelayNumericUpDown, LabelWidth, spacing: 6),
                 EditorChrome.MakeSwitchRow(switchKeepMusicLines, Se.Language.Translate.KeepMusicLinesUntranslated),
             },
         };
@@ -145,6 +162,10 @@ public class TranslateSettingsWindow : Window
         {
             // Sized to the settings, so the panel row must not ask for the rest of the height
             ((Grid)Content).RowDefinitions[0].Height = GridLength.Auto;
+
+            // The width is the content's, so the window fits it at any scale; fixed, so the long
+            // switch label wraps instead of widening the window
+            ((Grid)Content).Width = 420;
         }
 
         UiUtil.FocusOnFirstActivation(this, comboMerge); // initial focus on an input, not an action button - a focused button clicks on bare Space

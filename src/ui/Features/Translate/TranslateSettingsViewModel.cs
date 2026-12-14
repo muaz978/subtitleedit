@@ -21,6 +21,8 @@ public partial class TranslateSettingsViewModel : ObservableObject
 
     [ObservableProperty] private decimal? _serverDelaySeconds;
     [ObservableProperty] private int? _maxBytesRequest;
+    [ObservableProperty] private int? _retryCount;
+    [ObservableProperty] private int? _retryDelaySeconds;
     [ObservableProperty] private bool _keepMusicLinesUntranslated;
 
     [ObservableProperty] private string _promptText;
@@ -83,7 +85,7 @@ public partial class TranslateSettingsViewModel : ObservableObject
         {
             if (!PromptText.Contains("{0}") || !PromptText.Contains("{1}"))
             {
-                await MessageBox.Show(Window!, "Error",
+                await MessageBox.Show(Window!, Se.Language.General.Error,
                     "Prompt must contain {0} (source language) and {1} (target language)", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
@@ -91,13 +93,13 @@ public partial class TranslateSettingsViewModel : ObservableObject
 
         if (PromptText.Replace("{0}", string.Empty).Replace("{1}", string.Empty).Contains('{'))
         {
-            await MessageBox.Show(Window!, "Error", "Character not allowed in prompt: '{' (besides '{0}' and '{1}')", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            await MessageBox.Show(Window!, Se.Language.General.Error, "Character not allowed in prompt: '{' (besides '{0}' and '{1}')", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
         if (PromptText.Replace("{0}", string.Empty).Replace("{1}", string.Empty).Contains('}'))
         {
-            await MessageBox.Show(Window!, "Error", "Character not allowed in prompt: '}' (besides '{0}' and '{1}')", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            await MessageBox.Show(Window!, Se.Language.General.Error, "Character not allowed in prompt: '}' (besides '{0}' and '{1}')", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
@@ -120,6 +122,10 @@ public partial class TranslateSettingsViewModel : ObservableObject
         // reads only Configuration.Settings.Tools.AutoTranslateMaxBytes, so without this the
         // value was persisted and redisplayed but never actually capped a request.
         Configuration.Settings.Tools.AutoTranslateMaxBytes = MaxBytesRequest ?? 0;
+        Se.Settings.AutoTranslate.RetryCount = Math.Max(0, RetryCount ?? 0);
+        Configuration.Settings.Tools.AutoTranslateRetryCount = Se.Settings.AutoTranslate.RetryCount;
+        Se.Settings.AutoTranslate.RetryDelaySeconds = Math.Max(0, RetryDelaySeconds ?? 0);
+        Configuration.Settings.Tools.AutoTranslateRetryDelaySeconds = Se.Settings.AutoTranslate.RetryDelaySeconds;
         Se.Settings.AutoTranslate.KeepMusicLinesUntranslated = KeepMusicLinesUntranslated;
         Configuration.Settings.Tools.AutoTranslateKeepMusicLines = KeepMusicLinesUntranslated;
         Se.Settings.AutoTranslate.EngineStrategies[AutoTranslator.Name] =
@@ -219,6 +225,8 @@ public partial class TranslateSettingsViewModel : ObservableObject
 
         ServerDelaySeconds = Se.Settings.AutoTranslate.RequestDelaySeconds;
         MaxBytesRequest = (int)Se.Settings.AutoTranslate.RequestMaxBytes;
+        RetryCount = Se.Settings.AutoTranslate.RetryCount;
+        RetryDelaySeconds = Se.Settings.AutoTranslate.RetryDelaySeconds;
         KeepMusicLinesUntranslated = Se.Settings.AutoTranslate.KeepMusicLinesUntranslated;
         PromptText = string.Empty;
         PromptIsVisible = true;

@@ -288,7 +288,8 @@ public static class ShortcutsMain
         { nameof(MainViewModel.ToggleTranslationModeCommand), Se.Language.Options.Shortcuts.GeneralToggleTranslationMode },
         { nameof(MainViewModel.ToggleOriginalTextInPreviewCommand), Se.Language.Options.Shortcuts.GeneralToggleTranslationAndOriginalInPreviews },
         { nameof(MainViewModel.FileCloseTranslationCommand), Se.Language.Options.Shortcuts.FileCloseTranslation },
-        { nameof(MainViewModel.CommandExitCommand), Se.Language.Options.Shortcuts.FileExit },
+        { nameof(MainViewModel.CommandExitCommand), OperatingSystem.IsLinux() ? Se.Language.Main.Menu.CloseWindow : Se.Language.Options.Shortcuts.FileExit },
+        { nameof(MainViewModel.CommandQuitApplicationCommand), Se.Language.Options.Shortcuts.FileExit },
         { nameof(MainViewModel.CommandFileNewCommand), Se.Language.General.New },
         { nameof(MainViewModel.CommandFileNewKeepVideoCommand), Se.Language.Options.Shortcuts.CommandFileNewKeepVideo },
         { nameof(MainViewModel.CommandFileSaveCommand), Se.Language.Options.Shortcuts.FileSave },
@@ -368,6 +369,7 @@ public static class ShortcutsMain
 
         // Sync
         { nameof(MainViewModel.ShowSyncAdjustAllTimesCommand),  Se.Language.Options.Shortcuts.AdjustAllTimes },
+        { nameof(MainViewModel.ShowTwoPointSyncCommand), Se.Language.Sync.TwoPointSync },
         { nameof(MainViewModel.ShowVisualSyncCommand),  Se.Language.Options.Shortcuts.VisualSync },
         { nameof(MainViewModel.ShowSyncChangeFrameRateCommand),  Se.Language.General.ChangeFrameRate },
         { nameof(MainViewModel.ShowSyncChangeSpeedCommand),  Se.Language.General.ChangeSpeed },
@@ -876,6 +878,10 @@ public static class ShortcutsMain
         // File
         AddShortcut(shortcuts, vm.CommandFileOpenCommand, nameof(vm.CommandFileOpenCommand), ShortcutCategory.General, ShortcutGroup.File);
         AddShortcut(shortcuts, vm.CommandExitCommand, nameof(vm.CommandExitCommand), ShortcutCategory.General, ShortcutGroup.File);
+        if (OperatingSystem.IsLinux())
+        {
+            AddShortcut(shortcuts, vm.CommandQuitApplicationCommand, nameof(vm.CommandQuitApplicationCommand), ShortcutCategory.General, ShortcutGroup.File);
+        }
         AddShortcut(shortcuts, vm.CommandFileNewCommand, nameof(vm.CommandFileNewCommand), ShortcutCategory.General, ShortcutGroup.File);
         AddShortcut(shortcuts, vm.CommandFileNewKeepVideoCommand, nameof(vm.CommandFileNewKeepVideoCommand), ShortcutCategory.General, ShortcutGroup.File);
         AddShortcut(shortcuts, vm.CommandFileSaveCommand, nameof(vm.CommandFileSaveCommand), ShortcutCategory.General, ShortcutGroup.File);
@@ -1036,6 +1042,7 @@ public static class ShortcutsMain
         AddShortcut(shortcuts, vm.VideoFullScreen2Command, nameof(vm.VideoFullScreen2Command), ShortcutCategory.General, ShortcutGroup.Video);
 
         AddShortcut(shortcuts, vm.ShowSyncAdjustAllTimesCommand, nameof(vm.ShowSyncAdjustAllTimesCommand), ShortcutCategory.General, ShortcutGroup.Sync);
+        AddShortcut(shortcuts, vm.ShowTwoPointSyncCommand, nameof(vm.ShowTwoPointSyncCommand), ShortcutCategory.General, ShortcutGroup.Sync);
         AddShortcut(shortcuts, vm.ShowVisualSyncCommand, nameof(vm.ShowVisualSyncCommand), ShortcutCategory.General, ShortcutGroup.Sync);
         AddShortcut(shortcuts, vm.ShowSyncChangeFrameRateCommand, nameof(vm.ShowSyncChangeFrameRateCommand), ShortcutCategory.General, ShortcutGroup.Sync);
         AddShortcut(shortcuts, vm.ShowSyncChangeSpeedCommand, nameof(vm.ShowSyncChangeSpeedCommand), ShortcutCategory.General, ShortcutGroup.Sync);
@@ -1437,7 +1444,7 @@ public static class ShortcutsMain
         }
     }
 
-    private static string MakeChordKey(List<string> keys)
+    internal static string MakeChordKey(List<string> keys)
     {
         return string.Join("+", keys
             .Select(ShortcutManager.NormalizeKeyToken)
@@ -1490,15 +1497,30 @@ public static class ShortcutsMain
 
     public static List<SeShortCut> GetDefaultShortcuts(MainViewModel vm)
     {
-        return GetDefaultShortcuts(vm, OperatingSystem.IsMacOS());
+        return GetDefaultShortcuts(vm, OperatingSystem.IsMacOS(), OperatingSystem.IsLinux());
     }
 
-    internal static List<SeShortCut> GetDefaultShortcuts(MainViewModel vm, bool isMacOS)
+    internal static List<SeShortCut> GetDefaultShortcuts(MainViewModel vm, bool isMacOS, bool isLinux = false)
     {
         var defaults = GetBuiltInDefaultShortcuts(vm, isMacOS);
+        if (isLinux)
+        {
+            defaults.AddRange(LinuxDesktopDefaults.Select(def => new SeShortCut(def.ActionName, [.. def.Keys], ShortcutCategory.General)));
+        }
         AddPluginDefaultShortcuts(vm, defaults);
         return defaults;
     }
+
+    private static readonly (string ActionName, string[] Keys)[] LinuxDesktopDefaults =
+    [
+        (nameof(MainViewModel.CommandShowSettingsCommand), ["Ctrl", ShortcutManager.CommaSymbol]),
+        (nameof(MainViewModel.CommandShowSettingsShortcutsCommand), ["Ctrl", ShortcutManager.QuestionMarkSymbol]),
+        (nameof(MainViewModel.CommandExitCommand), ["Ctrl", "W"]),
+        (nameof(MainViewModel.CommandQuitApplicationCommand), ["Ctrl", "Q"]),
+    ];
+
+    internal static bool IsLinuxDesktopDefault(string actionName) =>
+        LinuxDesktopDefaults.Any(def => def.ActionName == actionName);
 
     /// <summary>
     /// macOS defaults that differ from Windows/Linux beyond Ctrl becoming Cmd, so the standard
@@ -1601,6 +1623,7 @@ public static class ShortcutsMain
             new(nameof(vm.MergeSelectedLinesCommand), [cmd, "Shift", nameof(Avalonia.Input.Key.M)], ShortcutCategory.General),
             new(nameof(vm.ShowAutoTranslateCommand), [cmd, "Shift", nameof(Avalonia.Input.Key.G)], ShortcutCategory.General),
             new(nameof(vm.AutoTranslateSelectedLinesCommand), [cmd, "Alt", "Shift", nameof(Avalonia.Input.Key.T)], ShortcutCategory.General),
+            new(nameof(vm.ShowTwoPointSyncCommand), [cmd, "Shift", nameof(Avalonia.Input.Key.D2)], ShortcutCategory.General),
             new(nameof(vm.ShowPointSyncCommand), [cmd, "Shift", nameof(Avalonia.Input.Key.P)], ShortcutCategory.General),
             new(nameof(vm.ShowFindDoubleWordsCommand), [cmd, "Shift", nameof(Avalonia.Input.Key.D)], ShortcutCategory.General),
             new(nameof(vm.ShowAddToNameListCommand), [cmd, "Shift", nameof(Avalonia.Input.Key.L)], ShortcutCategory.General),

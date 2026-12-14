@@ -77,7 +77,9 @@ internal static partial class EditorChrome
 
         _paletteKey = key;
         _paletteDirty = false;
-        _palette = EditorPalette.Derive(isDark, GetBaseColor(isDark, appearance), GetAccentColor());
+        var studio = UiTheme.GetStudioPalette(appearance?.Theme);
+        _palette = EditorPalette.Derive(isDark, studio?.Background ?? GetBaseColor(isDark, appearance),
+            studio?.Accent ?? GetAccentColor(), studio);
     }
 
     private static Color GetBaseColor(bool isDark, SeAppearance? appearance)
@@ -153,6 +155,17 @@ internal static partial class EditorChrome
         public Color ThumbnailMuted { get; private init; }
 
         public Color AccentHover { get; private init; }
+
+        /// <summary>
+        /// The accent as a fill under <see cref="OnAccent"/> text and icons (primary and active
+        /// buttons, badges): the accent itself when that text is readable on it (4.5:1), else
+        /// darkened until it is. Thin accent strokes keep <see cref="Accent"/>: darkening those
+        /// would lose contrast against a dark window (#17584).
+        /// </summary>
+        public Color AccentFill { get; private init; }
+
+        /// <summary>Hover state of <see cref="AccentFill"/>, readable with <see cref="OnAccent"/> too.</summary>
+        public Color AccentFillHover { get; private init; }
         public Color AccentSoft { get; private init; }
         public Color BadgeText { get; private init; }
 
@@ -162,12 +175,13 @@ internal static partial class EditorChrome
         /// </summary>
         public Color OnAccent { get; private init; }
 
-        public static EditorPalette Derive(bool isDark, Color baseColor, Color accent)
+        public static EditorPalette Derive(bool isDark, Color baseColor, Color accent, UiTheme.StudioPalette? studio = null)
         {
             baseColor = Color.FromRgb(baseColor.R, baseColor.G, baseColor.B);
             accent = Color.FromRgb(accent.R, accent.G, accent.B);
             var lightness = (baseColor.R + baseColor.G + baseColor.B) / 3;
             var onAccent = UiTheme.GetContrastRatio(accent, Colors.White) >= 3.0 ? Colors.White : Colors.Black;
+            var (accentFill, accentFillHover) = GetAccentFills(accent, onAccent);
 
             if (isDark)
             {
@@ -184,11 +198,11 @@ internal static partial class EditorChrome
                     Separator = Shift(baseColor, 25),
                     Hover = Shift(baseColor, 21),
                     Pressed = Shift(baseColor, 29),
-                    Field = Shift(baseColor, -3),
-                    FieldBorder = Shift(baseColor, 24),
-                    Menu = Shift(baseColor, 12),
-                    MenuBorder = Shift(baseColor, 36),
-                    StrongText = Colors.White,
+                    Field = studio?.Field ?? Shift(baseColor, -3),
+                    FieldBorder = studio?.Border ?? Shift(baseColor, 24),
+                    Menu = studio?.Menu ?? Shift(baseColor, 12),
+                    MenuBorder = studio?.Border ?? Shift(baseColor, 36),
+                    StrongText = studio?.Foreground ?? Colors.White,
                     DimText = Gray(lightness + 122),
                     FaintText = Gray(lightness + 95),
                     Icon = Gray(lightness + 151),
@@ -198,6 +212,8 @@ internal static partial class EditorChrome
                     AccentSoft = Color.FromArgb(70, accent.R, accent.G, accent.B),
                     BadgeText = Colors.White,
                     OnAccent = onAccent,
+                    AccentFill = accentFill,
+                    AccentFillHover = accentFillHover,
                 };
             }
 
@@ -228,7 +244,48 @@ internal static partial class EditorChrome
                 AccentSoft = Color.FromArgb(46, accent.R, accent.G, accent.B),
                 BadgeText = accent,
                 OnAccent = onAccent,
+                AccentFill = accentFill,
+                AccentFillHover = accentFillHover,
             };
+        }
+
+        internal const double MinimumOnAccentContrast = 4.5;
+
+        /// <summary>
+        /// A fill for <paramref name="onAccent"/> text: <paramref name="accent"/> scaled toward
+        /// black (white text) or white (black text) in small steps until the text reaches
+        /// <see cref="MinimumOnAccentContrast"/>, so the hue stays. The hover state is the usual
+        /// lighter shift when that still reads, else a shift the other way.
+        /// </summary>
+        internal static (Color Fill, Color Hover) GetAccentFills(Color accent, Color onAccent)
+        {
+            var towardBlack = onAccent == Colors.White;
+            var fill = accent;
+            for (var i = 0; i < 100 && UiTheme.GetContrastRatio(fill, onAccent) < MinimumOnAccentContrast; i++)
+            {
+                fill = towardBlack ? Scale(fill, 0.97) : Mix(fill, Colors.White, 0.05);
+            }
+
+            var hover = Shift(fill, 14);
+            if (UiTheme.GetContrastRatio(hover, onAccent) < MinimumOnAccentContrast)
+            {
+                hover = Shift(fill, -14);
+            }
+
+            return (fill, hover);
+        }
+
+        private static Color Scale(Color color, double factor)
+        {
+            return Color.FromRgb((byte)(color.R * factor), (byte)(color.G * factor), (byte)(color.B * factor));
+        }
+
+        private static Color Mix(Color color, Color target, double amount)
+        {
+            return Color.FromRgb(
+                (byte)Math.Round(color.R + (target.R - color.R) * amount),
+                (byte)Math.Round(color.G + (target.G - color.G) * amount),
+                (byte)Math.Round(color.B + (target.B - color.B) * amount));
         }
 
         /// <summary>Each channel moved by the same amount (clamped), so the color keeps its tint.</summary>

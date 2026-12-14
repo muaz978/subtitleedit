@@ -85,11 +85,24 @@ seconv list-rf-rules        # list remove-formatting rule IDs (alias: list-remov
 seconv dump-settings        # print a full --settings JSON with libse defaults (alias: default-settings)
 seconv info <file>          # print format/encoding/duration/language for a file
 seconv lint <pattern>       # validate subtitle(s); exit 1 if issues found
+seconv improve-time-codes --help  # retime a roughly synced subtitle using audio
 seconv optimize-nocr <db>   # remove nOCR lines that don't tell characters apart (in place + .bak, or --output:<path>)
 seconv --help               # show help (same text as -h, /? and /help)
 seconv --help-json          # print the whole command-line schema as JSON
 seconv --version            # print version and exit
 ```
+
+### Improve time codes
+
+Use the same forced alignment as [Tools → Improve time codes](../features/improve-time-codes.md) on a roughly synced SRT, ASS or SSA file. Put FFmpeg and ffprobe on PATH and supply a Crisp ASR forced aligner model, such as the Canary CTC model used in Subtitle Edit. Use `--crispasr` if the executable is outside PATH.
+
+```bash
+seconv improve-time-codes episode.srt --media episode.mkv \
+  --aligner-model /path/to/canary-ctc-aligner-q8_0.gguf \
+  --crispasr /path/to/crispasr --max-shift 2 --output episode.retimed.srt
+```
+
+The default maximum shift is 0.5 seconds, and cues keep at least the minimum gap from Subtitle Edit's settings (24 ms unless you pass `--min-gap <ms>`). The command writes a new UTF-8 subtitle in the same format and never overwrites an existing file. Unconfirmed cues keep their original times, or follow the shared offset of nearby cues when those agree on one. Their row numbers appear in the summary and in the `reviewCues` array with `--json`. If the aligner fails on part of the audio, the affected cues keep their original times and are listed in `failedCues`; the rest of the file is still written. Use the desktop tool to listen to those proposals or run speech-to-text checking, rough synchronization, or shot-change snapping.
 
 ### Machine-readable output
 
@@ -288,6 +301,8 @@ An AVI stream header carries no language, so a multi-stream `.avi` names its out
 | `--ocr-model:<model>` | llama.cpp OCR model: the file name of a model in the llama.cpp models folder - curated (e.g. `GLM-OCR-Q8_0.gguf`) or your own vision model with its `mmproj` sidecar next to it - or a full path to a `.gguf` with its `mmproj` sidecar next to it. Default: the first downloaded OCR model. |
 | `--ocr-url:<url>` | llama.cpp: endpoint of an already-running `llama-server` (a bare `host:port` is completed to `/v1/chat/completions`); skips the local auto-start. |
 | `--ocr-prompt:<text\|file>` | Prompt for the prompt-driven OCR engines (`llamacpp`, `ollama`); rejected for the others. `{language}` is replaced with `--ocr-language`. A value that names an existing file, or ends in `.txt`/`.prompt`/`.md`, is read from that file; inline text gets `\n`/`\r`/`\t` unescaped. Default: the same prompt as the SE OCR window, except that the LFM vision models (LFM3-VL) get their own tuned prompt unless `--ocr-prompt` is given. |
+| `--ocr-retries:<n>` | `llamacpp`/`ollama` only: times an image request is sent again when the server is busy (429, 502, 503 - llama-server answers 503 while it is still loading the model - 504, 408) or the connection drops, 0-100 (default 3; `0` turns retrying off). Before, one such reply failed the whole file. A refused connection, an unknown host and a timeout are not retried. |
+| `--ocr-retry-delay:<seconds>` | `llamacpp`/`ollama` only: longest wait between retries, 0-3600 (default 10). The waits grow 5, 15, 45... seconds up to this; a `Retry-After` header from the server wins. |
 | `--time-codes-only` | Image sources (`.sup`, VobSub `.sub`/`.idx`, MKV PGS/VobSub, MP4 VobSub, TS DVB-sub, AVI XSUB) → text format with time codes only and empty text. **Skips OCR entirely** — no OCR engine required. Ignored for text inputs and image output targets. |
 | `--no-vobsub-isolate-colors` | Disable VobSub OCR colour isolation, which is **on by default**. Isolation rebuilds each subpicture as a crisp black-on-white bitmap via histogram-based colour analysis — the most frequent opaque colour (the glyph fill) becomes black and the gray outline / anti-alias colours collapse into the white background, which helps on discs whose outlines otherwise melt adjacent characters together (`Yuri` → `Yurl`). Pass this flag to OCR the raw palette instead. Ignored for non-VobSub sources and with `--time-codes-only`. |
 | `--no-pgs-isolate-colors` | Disable PGS / DVB-sub OCR colour isolation, which is likewise **on by default** — except for `applevision`, which always reads the original images (binarising costs Vision umlauts and trailing punctuation, and the GUI does not binarise for it either), and for `nocr` / `binaryocr`, which split letters on the original image's transparency and cannot segment the opaque isolated bitmap. |
@@ -370,6 +385,8 @@ Translated output is named with the target language code — `way.srt --translat
 | `--translate-formality:<value>` | Advanced engines: `default` \| `formal` \| `informal` — adds an instruction to use e.g. German "Sie" or "du". |
 | `--translate-keep-line-breaks[:false]` | Advanced engines: ask the model to keep the number of physical lines per cue, repair straightforward mismatches, and ask again for a cue with one speaker per line that came back with fewer lines. On by default. |
 | `--translate-request-json:<json\|file>` | Advanced engines: extra request body fields as one JSON object, inline (starting with `{`) or the path to a `.json` file, merged into every request last so they win over seconv's own fields; a `null` value removes a field. `messages` and `response_format` cannot be set. See [Advanced local engines](#advanced-local-engines). |
+| `--translate-retries:<n>` | Times a request that failed with a busy server (429, 502, 503, 504, 408) or a dropped connection is sent again before the file fails, 0-100 (default 5; `0` turns retrying off). Each retry prints a line. A refused connection, an unknown host and a timeout are not retried. |
+| `--translate-retry-delay:<seconds>` | Longest wait between retries, 0-3600 (default 60). The waits grow 5, 15, 45... seconds up to this, so a short rate-limit burst clears fast while a server that stays down gets the full delay. A `Retry-After` header from the server wins (up to 10 minutes). |
 
 **llama.cpp (default engine).** With no `--translate-url`, seconv runs a local `llama-server` for you: it looks for the binary in Subtitle Edit's data folder (`llama.cpp` next to `seconv`, then `%AppData%\Subtitle Edit\llama.cpp` / `~/Library/Application Support/Subtitle Edit/llama.cpp` / `~/.config/Subtitle Edit/llama.cpp`) and falls back to `llama-server` on `PATH`. The server is started on a free localhost port with the model's correct chat-template flags and stopped again when seconv exits. Models resolve against the data folder's `models` subfolder.
 

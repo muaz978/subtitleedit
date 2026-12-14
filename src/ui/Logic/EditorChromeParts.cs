@@ -395,7 +395,7 @@ internal static partial class EditorChrome
             {
                 Setters =
                 {
-                    new Setter(ContentPresenter.BackgroundProperty, isHover ? AccentHoverBrush : AccentBrush),
+                    new Setter(ContentPresenter.BackgroundProperty, isHover ? AccentFillHoverBrush : AccentFillBrush),
                     new Setter(ContentPresenter.ForegroundProperty, OnAccentBrush),
                 },
             });
@@ -459,8 +459,8 @@ internal static partial class EditorChrome
             {
                 Setters =
                 {
-                    new Setter(ContentPresenter.BackgroundProperty, isHover ? AccentHoverBrush : AccentBrush),
-                    new Setter(ContentPresenter.BorderBrushProperty, isHover ? AccentHoverBrush : AccentBrush),
+                    new Setter(ContentPresenter.BackgroundProperty, isHover ? AccentFillHoverBrush : AccentFillBrush),
+                    new Setter(ContentPresenter.BorderBrushProperty, isHover ? AccentFillHoverBrush : AccentFillBrush),
                     new Setter(ContentPresenter.ForegroundProperty, OnAccentBrush),
                 },
             });
@@ -1552,6 +1552,24 @@ internal static partial class EditorChrome
         progressBar.Bind(RangeBase.ValueProperty, new Binding(valueProperty));
         return progressBar;
     }
+
+    /// <summary>
+    /// A slim 0-100 progress bar for inside a list row or button, without the bar's own progress
+    /// text (it is drawn over the track, so digits and fill overlap) - put the percent beside it.
+    /// MinWidth/MinHeight are reset because FluentTheme's defaults would blow past a small size.
+    /// </summary>
+    internal static ProgressBar MakeThinProgressBar(double width = double.NaN) => new()
+    {
+        Minimum = 0,
+        Maximum = 100,
+        Width = width,
+        MinWidth = 0,
+        Height = 4,
+        MinHeight = 0,
+        CornerRadius = new CornerRadius(2),
+        HorizontalAlignment = double.IsNaN(width) ? HorizontalAlignment.Stretch : HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
 
     /// <summary>
     /// Dim status line under the progress bar of a download dialog.

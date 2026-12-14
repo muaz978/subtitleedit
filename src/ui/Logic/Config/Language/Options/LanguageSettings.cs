@@ -40,6 +40,9 @@ public class LanguageSettings
     public string SearchSettingsDotDotDot { get; set; }
     public string Network { get; set; }
     public string FileTypeAssociations { get; set; }
+    public string FileAssociationsRequireAdmin { get; set; }
+    public string FileAssociationsRestricted { get; set; }
+    public string OpenWindowsFileAssociations { get; set; }
     public string TextBoxColorTags { get; set; }
     public string TextBoxLiveSpellCheck { get; set; }
     public string TextBoxCenterText { get; set; }
@@ -61,6 +64,7 @@ public class LanguageSettings
     public string SubtitleGridLiveSpellCheck { get; set; }
     public string SubtitleGridCenterText { get; set; }
     public string SubtitleGridShowFormatting { get; set; }
+    public string SubtitleGridFormattingIgnoreFontSize { get; set; }
     public string ShowUpDownStartTime { get; set; }
     public string ShowUpDownEndTime { get; set; }
     public string ShowUpDownDuration { get; set; }
@@ -81,6 +85,9 @@ public class LanguageSettings
     public string BookmarkColor { get; set; }
     public string BookmarkColor2 { get; set; }
     public string BookmarkColor3 { get; set; }
+    public string BookmarkColor4 { get; set; }
+    public string BookmarkColor5 { get; set; }
+    public string BookmarkColor6 { get; set; }
     public string SpellCheckHighlightColor { get; set; }
     public string SingleLineMaxLength { get; set; }
     public string OptimalCharsPerSec { get; set; }
@@ -127,6 +134,8 @@ public class LanguageSettings
     public string TargetEncodingAsIs { get; set; }
     public string AutoTrimWhiteSpace { get; set; }
     public string RemoveBlankLinesWhenOpening { get; set; }
+    public string Utf8WithBom { get; set; }
+    public string Utf8WithoutBom { get; set; }
     public string DefaultEncoding { get; set; }
     public string ColorDurationTooShort { get; set; }
     public string ColorDurationTooLong { get; set; }
@@ -376,6 +385,7 @@ public class LanguageSettings
     public string ForceCrLfOnSave { get; set; }
     public string LinuxClipboardUseExternalTool { get; set; }
     public string ShowFormatLimitWarning { get; set; }
+    public string ShowEncodingWarning { get; set; }
     public string TextBoxButtonShowAutoBreak { get; set; }
     public string TextBoxButtonShowUnbreak { get; set; }
     public string TextBoxButtonShowItalic { get; set; }
@@ -396,6 +406,7 @@ public class LanguageSettings
     public string TextSelectionOpacity { get; set; }
     public string WaveformToolbarItems { get; set; }
     public string MatchIconColorToTheme { get; set; }
+    public string AnimateEmptyVideoBackdrop { get; set; }
     public string SubtitlePreviewProperties { get; set; }
     public string UsePositionFromSubtitleFile { get; set; }
     public string MarginIsPartOfSubtitleArea { get; set; }
@@ -415,6 +426,7 @@ public class LanguageSettings
     public string WaveformExportThemeDotDotDot { get; set; }
     public string WaveformSaveCustomThemeTitle { get; set; }
     public string WaveformThemeFileType { get; set; }
+    public string InvalidWaveformTheme { get; set; }
     public string WaveformThemeHighContrast { get; set; }
     public string WaveformThemeOceanBlue { get; set; }
     public string WaveformThemeWarmSunset { get; set; }
@@ -460,6 +472,9 @@ public class LanguageSettings
         SearchSettingsDotDotDot = "Search for settings...";
         Network = "Network";
         FileTypeAssociations = "File type associations";
+        FileAssociationsRequireAdmin = "Administrator privileges are required to change file associations.";
+        FileAssociationsRestricted = "Security restrictions prevent changes to file associations.";
+        OpenWindowsFileAssociations = "Open Windows Settings to set file associations manually?";
         TextBoxCenterText = "Center text in subtitle text box";
         TextBoxColorTags = "Color tags (HTML/ASSA) in subtitle text box";
         TextBoxLiveSpellCheck = "Live spell check in subtitle text box";    
@@ -481,6 +496,7 @@ public class LanguageSettings
         SubtitleGridLiveSpellCheck = "Live spell check in subtitle grid";
         SubtitleGridCenterText = "Center text in subtitle grid";
         SubtitleGridShowFormatting = "Show formatted (HTML/ASSA) text in subtitle grid";
+        SubtitleGridFormattingIgnoreFontSize = "Ignore font size when showing formatting in subtitle grid";
         ShowUpDownStartTime = "Show up/down control for \"Show\"";
         ShowUpDownEndTime = "Show up/down control for \"Hide\"";
         ShowUpDownDuration = "Show up/down control for \"Duration\"";
@@ -501,6 +517,9 @@ public class LanguageSettings
         BookmarkColor = "Bookmark color";
         BookmarkColor2 = "Bookmark color 2";
         BookmarkColor3 = "Bookmark color 3";
+        BookmarkColor4 = "Bookmark color 4";
+        BookmarkColor5 = "Bookmark color 5";
+        BookmarkColor6 = "Bookmark color 6";
         SpellCheckHighlightColor = "Spell check highlight color";
         SingleLineMaxLength = "Single line max length";
         OptimalCharsPerSec = "Optimal chars/sec";
@@ -547,6 +566,8 @@ public class LanguageSettings
         TargetEncodingAsIs = "As is";
         AutoTrimWhiteSpace = "Auto-trim white-space";
         RemoveBlankLinesWhenOpening = "Remove blank lines when opening a subtitle";
+        Utf8WithBom = "UTF-8 with BOM";
+        Utf8WithoutBom = "UTF-8 without BOM";
         DefaultEncoding = "Default encoding";
         ColorDurationTooShort = "Color duration if too short";
         ColorDurationTooLong = "Color duration if too long";
@@ -574,7 +595,7 @@ public class LanguageSettings
         CustomErrorRulesOn = "Custom error rules: on";
         CustomErrorRulesOff = "Custom error rules: off";
         WaveformDrawGridLines = "Draw grid lines";
-        WaveformUseSkiaRenderer = "Use experimental fast renderer";
+        WaveformUseSkiaRenderer = "Use Skia renderer";
         WaveformShowNumberAndDuration = "Show # + duration";
         WaveformShowCps = "Show chars/sec";
         WaveformShowBookmarks = "Show bookmarks";
@@ -708,7 +729,7 @@ public class LanguageSettings
         MpvOpenGl = "libmpv - OpenGL";
         MpvWidRendering = "libmpv - Native Window ID rendering";
         MpvSoftwareRendering = "libmpv - Software rendering (slow)";
-        MpvMetalRendering = "libmpv - Metal (experimental, needs restart)";
+        MpvMetalRendering = "libmpv - Metal (needs restart)";
         VlcWidRendering = "libVLC - Native Window ID rendering";
         FfmpegSoftwareRendering = "FFmpeg";
         DownloadFfmpegLibs = "Download FFmpeg libraries (for the FFmpeg video player)";
@@ -795,6 +816,7 @@ public class LanguageSettings
         ForceCrLfOnSave = "Force CR+LF on save (text subtitle files)";
         LinuxClipboardUseExternalTool = "Copy text via xclip/wl-copy (keeps accented characters)";
         ShowFormatLimitWarning = "Warn on save when lines exceed the format's limits (e.g. SCC 32 chars/line)";
+        ShowEncodingWarning = "Warn on save when characters cannot be saved in the selected encoding (e.g. ANSI)";
         TextBoxButtonShowAutoBreak = "Text box: show auto-break button";
         TextBoxButtonShowUnbreak = "Text box: show unbreak button";
         TextBoxButtonShowItalic = "Text box: show italic button";
@@ -815,6 +837,7 @@ public class LanguageSettings
         TextSelectionOpacity = "Text selection opacity (%)";
         WaveformToolbarItems = "Waveform toolbar items";
         MatchIconColorToTheme = "Match icon color to theme foreground color";
+        AnimateEmptyVideoBackdrop = "Animate empty video backdrop";
         SubtitlePreviewProperties = "Subtitle preview properties";
         UsePositionFromSubtitleFile = "Use position from subtitle file (TTML/PAC/EBU STL)";
         MarginIsPartOfSubtitleArea = "Margin is part of the subtitle area";
@@ -834,6 +857,7 @@ public class LanguageSettings
         WaveformExportThemeDotDotDot = "Export theme...";
         WaveformSaveCustomThemeTitle = "Save custom theme";
         WaveformThemeFileType = "Subtitle Edit waveform theme";
+        InvalidWaveformTheme = "Not a waveform theme file.";
         WaveformThemeHighContrast = "High Contrast";
         WaveformThemeOceanBlue = "Ocean Blue";
         WaveformThemeWarmSunset = "Warm Sunset";

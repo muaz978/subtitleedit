@@ -174,7 +174,7 @@ public class BurnInWindow : Window
         {
             Setters =
             {
-                new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, EditorChrome.AccentBrush),
+                new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, EditorChrome.AccentFillBrush),
                 new Setter(Avalonia.Controls.Presenters.ContentPresenter.ForegroundProperty, Brushes.White),
             },
         });
@@ -195,8 +195,8 @@ public class BurnInWindow : Window
         {
             Setters =
             {
-                new Setter(Border.BackgroundProperty, EditorChrome.AccentBrush),
-                new Setter(Border.BorderBrushProperty, EditorChrome.AccentBrush),
+                new Setter(Border.BackgroundProperty, EditorChrome.AccentFillBrush),
+                new Setter(Border.BorderBrushProperty, EditorChrome.AccentFillBrush),
             },
         });
         Styles.Add(new Style(x => x.OfType<RadioButton>().Class("anchor").Template().OfType<Ellipse>())
@@ -220,7 +220,7 @@ public class BurnInWindow : Window
             {
                 Setters =
                 {
-                    new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, hover ? EditorChrome.AccentHoverBrush : EditorChrome.AccentBrush),
+                    new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, hover ? EditorChrome.AccentFillHoverBrush : EditorChrome.AccentFillBrush),
                     new Setter(Avalonia.Controls.Presenters.ContentPresenter.ForegroundProperty, Brushes.White),
                 },
             });
@@ -626,7 +626,12 @@ public class BurnInWindow : Window
 
     private static Border MakeAudioSection(BurnInViewModel vm)
     {
+        // Only for a single video with more than one audio track - batch files each have their own (#17525).
+        var audioTrack = Row(Se.Language.Video.BurnIn.AudioTrack, Combo(vm.AudioTracks, vm, nameof(vm.SelectedAudioTrack), Se.Language.Video.BurnIn.AudioTrack));
+        audioTrack.Bind(IsVisibleProperty, new Binding(nameof(vm.IsAudioTrackPickerVisible)));
+
         var rows = new StackPanel { Spacing = 6 };
+        rows.Children.Add(audioTrack);
         rows.Children.Add(Row(Se.Language.General.Encoding, Combo(vm.AudioEncodings, vm, nameof(vm.SelectedAudioEncoding), Se.Language.Video.BurnIn.AudioEncoding)));
         rows.Children.Add(Row(Se.Language.Video.BurnIn.SampleRate, Combo(vm.AudioSampleRates, vm, nameof(vm.SelectedAudioSampleRate), Se.Language.Video.BurnIn.SampleRate)));
         rows.Children.Add(Row(Se.Language.Video.BurnIn.BitRate, Combo(vm.AudioBitRates, vm, nameof(vm.SelectedAudioBitRate), Se.Language.Video.BurnIn.BitRate)));

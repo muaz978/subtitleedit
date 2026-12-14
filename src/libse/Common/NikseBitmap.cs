@@ -1,6 +1,5 @@
 ﻿using SkiaSharp;
 using System;
-using System.Collections.Generic;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -133,6 +132,67 @@ namespace Nikse.SubtitleEdit.Core.Common
             for (int i = 0, p = 0; p < pixels.Length; i += 4, p++)
             {
                 pixels[p] = data[i] > 20 ? color : 0u;
+            }
+        }
+
+        /// <summary>
+        /// Separate a DVD palette's bright fill from its outline and darker antialias
+        /// colours. A single strong RGB channel can also belong to the outline (#16663).
+        /// </summary>
+        public void MakeBlackAndWhiteForVobSubOcr()
+        {
+            const int alphaThreshold = 100;
+            // Keep the fractional luminance until after the midpoint comparison.
+            static int Luminance(byte[] bgra, int i) =>
+                299 * bgra[i + 2] + 587 * bgra[i + 1] + 114 * bgra[i];
+
+            var data = _bitmapData;
+            var min = 255000;
+            var max = 0;
+            for (var i = 0; i < data.Length; i += 4)
+            {
+                if (data[i + 3] < alphaThreshold)
+                {
+                    continue;
+                }
+
+                var luminance = Luminance(data, i);
+                min = Math.Min(min, luminance);
+                max = Math.Max(max, luminance);
+            }
+
+            // Blank or nearly uniform frames have no reliable split between fill and outline.
+            if (max - min < 16 * 1000)
+            {
+                MakeBlackAndWhiteForOcr();
+                return;
+            }
+
+            var midpoint = (min + max) / 2;
+            var edgeThreshold = midpoint - (max - min) / 20;
+            var black = PackBgra(0, 0, 0, 255);
+            var white = PackBgra(255, 255, 255, 255);
+            var pixels = MemoryMarshal.Cast<byte, uint>(data.AsSpan());
+            for (var y = 0; y < Height; y++)
+            {
+                var previousWasFill = false;
+                for (var x = 0; x < Width; x++)
+                {
+                    var p = y * Width + x;
+                    var i = p * 4;
+                    var luminance = data[i + 3] >= alphaThreshold ? Luminance(data, i) : -1;
+                    var isFill = luminance > midpoint;
+
+                    // Grey within 5% of the palette range below the midpoint is roughly
+                    // half-covered. Keep just the left edge to strengthen thin strokes
+                    // and accents without closing a one-pixel gap or thickening both sides.
+                    var keepEdge = !isFill && !previousWasFill && luminance >= edgeThreshold &&
+                                   data[i] == data[i + 1] && data[i] == data[i + 2] &&
+                                   x + 1 < Width && data[i + 7] >= alphaThreshold &&
+                                   Luminance(data, i + 4) > midpoint;
+                    pixels[p] = isFill || keepEdge ? black : white;
+                    previousWasFill = isFill;
+                }
             }
         }
 
@@ -786,32 +846,6 @@ namespace Nikse.SubtitleEdit.Core.Common
             return skBitmap;
         }
 
-        private static int FindBestMatch(SKColor color, List<SKColor> palette, out int maxDiff)
-        {
-            int smallestDiff = 1000;
-            int smallestDiffIndex = -1;
-            int i = 0;
-            foreach (var pc in palette)
-            {
-                int diff = Math.Abs(pc.Alpha - color.Alpha) + Math.Abs(pc.Red - color.Red) + Math.Abs(pc.Green - color.Green) + Math.Abs(pc.Blue - color.Blue);
-                if (diff < smallestDiff)
-                {
-                    smallestDiff = diff;
-                    smallestDiffIndex = i;
-                    if (smallestDiff < 4)
-                    {
-                        maxDiff = smallestDiff;
-                        return smallestDiffIndex;
-                    }
-                }
-
-                i++;
-            }
-
-            maxDiff = smallestDiff;
-            return smallestDiffIndex;
-        }
-
         public NikseBitmap CopyRectangle(SKRect section)
         {
             var rect = new SKRectI((int)section.Left, (int)section.Top, (int)section.Right, (int)section.Bottom);
@@ -842,18 +876,6 @@ namespace Nikse.SubtitleEdit.Core.Common
             }
 
             return new NikseBitmap(section.Width, section.Height, newBitmapData);
-        }
-
-        private static bool IsColorClose(SKColor color1, SKColor color2, int maxDiff)
-        {
-            if (Math.Abs(color1.Red - color2.Red) < maxDiff &&
-                Math.Abs(color1.Green - color2.Green) < maxDiff &&
-                Math.Abs(color1.Blue - color2.Blue) < maxDiff)
-            {
-                return true;
-            }
-
-            return false;
         }
 
         public void MakeTwoColor(int minRgb)
@@ -1095,37 +1117,6 @@ namespace Nikse.SubtitleEdit.Core.Common
             }
 
             return _bitmapData.AsSpan().SequenceEqual(bitmap._bitmapData);
-        }
-
-        /// <summary>
-        /// Scaled value for every possible channel byte, so the decimal multiply runs 256 times
-        /// instead of once per channel per pixel.
-        /// </summary>
-        private static byte[] BuildScaleTable(decimal factor)
-        {
-            var table = new byte[256];
-
-            // The table covers every channel value, not only the ones the bitmap happens to hold,
-            // so a factor big enough to overflow the multiply or the int cast has to be clamped
-            // first. Nothing is lost by it: from 256 up every non-zero channel already saturates
-            // at 255, and any negative factor already floors at 0.
-            var scale = factor > 256m ? 256m : factor < 0m ? 0m : factor;
-            if (factor > 1)
-            {
-                for (var v = 0; v < table.Length; v++)
-                {
-                    table[v] = (byte)Math.Min(byte.MaxValue, (int)(v * scale));
-                }
-            }
-            else
-            {
-                for (var v = 0; v < table.Length; v++)
-                {
-                    table[v] = (byte)Math.Max(0, (int)(v * scale));
-                }
-            }
-
-            return table;
         }
     }
 }

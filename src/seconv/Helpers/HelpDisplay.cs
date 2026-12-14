@@ -81,6 +81,8 @@ internal static class HelpDisplay
         ShowParameter(console, "--no-vobsub-isolate-colors", "Disable VobSub OCR colour isolation (on by default; isolation binarises to black-on-white, dropping outline colours)");
         ShowParameter(console, "--no-pgs-isolate-colors", "Disable PGS/DVB-sub OCR colour isolation (on by default, except for applevision, nocr and binaryocr; isolation binarises to black-on-white so the white glyph fill survives the OCR canvas)");
         ShowParameter(console, "--ocr-auto-detect-assa-alignment", "OCR: add an ASSA alignment tag ({\\an8} = top centre, ...) from each image's position in the frame (bottom-centre gets no tag)");
+        ShowParameter(console, "--ocr-retries:<n>", "llamacpp/ollama OCR: times an image request is sent again when the server is busy (429/502/503/504/408) or the connection drops, 0-100 (default: 3; 0 = off)");
+        ShowParameter(console, "--ocr-retry-delay:<seconds>", "llamacpp/ollama OCR: longest wait between retries, 0-3600; the waits grow 5, 15, 45... up to this (default: 10)");
         ShowParameter(console, "--ollama-url:<url>", "Ollama API endpoint (default: http://localhost:11434/api/chat)");
         ShowParameter(console, "--ollama-model:<model>", "Ollama vision model (default: llama3.2-vision)");
         ShowParameter(console, "--translate-to:<lang>", "Auto-translate to this language (code or English name, e.g. de or German)");
@@ -97,6 +99,8 @@ internal static class HelpDisplay
         ShowParameter(console, "--translate-formality:<value>", "Advanced engines: default | formal | informal");
         ShowParameter(console, "--translate-keep-line-breaks[:false]", "Advanced engines: ask the model to keep the same number of line breaks per line (default: on)");
         ShowParameter(console, "--translate-request-json:<json|file>", "Advanced engines: extra request body fields as a JSON object (inline, or a .json file), merged last so they win; messages and response_format cannot be set");
+        ShowParameter(console, "--translate-retries:<n>", "Times a request is sent again when the server is busy (429/502/503/504/408) or the connection drops, 0-100 (default: 5; 0 = off)");
+        ShowParameter(console, "--translate-retry-delay:<seconds>", "Longest wait between retries, 0-3600; the waits grow 5, 15, 45... up to this, and a Retry-After header wins (default: 60)");
         ShowParameter(console, "--multiple-replace:<path.xml>", "SE MultipleSearchAndReplaceGroups XML applied per paragraph");
         ShowParameter(console, "--custom-format:<path.xml>", "SE CustomFormatItem XML (use with --format customtext)");
         ShowParameter(console, "--settings:<path.json>", "JSON settings file overriding libse defaults");
@@ -187,6 +191,7 @@ internal static class HelpDisplay
         ShowParameter(console, "info <file>", "Print format / encoding / duration / language info");
         ShowParameter(console, "lint <pattern>", "Validate subtitle(s); exit 1 if any issues found");
         ShowParameter(console, "optimize-nocr <db.nocr>", "Remove nOCR lines that don't tell characters apart (in place + .bak, or --output:<path>)");
+        ShowParameter(console, "improve-time-codes <subtitle>", "Retime a roughly synced subtitle using forced alignment (see improve-time-codes --help)");
 
         console.WriteLine();
         ShowSection(console, "Examples", null);

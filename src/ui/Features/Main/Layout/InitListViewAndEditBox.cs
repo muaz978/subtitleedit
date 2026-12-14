@@ -514,6 +514,7 @@ public static partial class InitListViewAndEditBox
                     [!TextBlock.FlowDirectionProperty] = new Binding(nameof(SubtitleLineViewModel.Text)) { Converter = textToFlowDirectionConverter, Mode = BindingMode.OneWay },
                 };
                 SubtitleGridTextDisplayModeDisplay.ApplyTo(textBlock, gridTextDisplayMode);
+                RtlItalicOverhang.Attach(textBlock);
 
                 if (!string.IsNullOrEmpty(Se.Settings.Appearance.SubtitleTextBoxAndGridFontName))
                 {
@@ -553,6 +554,7 @@ public static partial class InitListViewAndEditBox
                     [!TextBlock.FlowDirectionProperty] = new Binding(nameof(SubtitleLineViewModel.OriginalText)) { Converter = textToFlowDirectionConverter, Mode = BindingMode.OneWay },
                 };
                 SubtitleGridTextDisplayModeDisplay.ApplyTo(textBlock, gridTextDisplayMode);
+                RtlItalicOverhang.Attach(textBlock);
 
                 if (!string.IsNullOrEmpty(Se.Settings.Appearance.SubtitleTextBoxAndGridFontName))
                 {
@@ -1960,6 +1962,7 @@ public static partial class InitListViewAndEditBox
         {
             Mode = BindingMode.OneWay
         });
+        ErrorCellForegroundConverter.FollowBackground(textCharsSecLabel);
         textEditGrid.Children.Add(textCharsSecLabel);
         var textEditor = MakeTextBox(vm);
 
@@ -1982,6 +1985,7 @@ public static partial class InitListViewAndEditBox
         {
             Mode = BindingMode.OneWay
         });
+        ErrorCellForegroundConverter.FollowBackground(textTotalLengthLabel);
         textEditGrid.Children.Add(textTotalLengthLabel);
         Grid.SetRow(textTotalLengthLabel, 2);
 
@@ -2233,6 +2237,7 @@ public static partial class InitListViewAndEditBox
         {
             Mode = BindingMode.OneWay
         });
+        ErrorCellForegroundConverter.FollowBackground(textCharsSecLabelOriginal);
         textEditGrid.Add(textCharsSecLabelOriginal, 0, 1);
         textCharsSecLabelOriginal.Bind(Visual.IsVisibleProperty, new Binding(nameof(vm.ShowColumnOriginalText))
         {
@@ -2267,6 +2272,7 @@ public static partial class InitListViewAndEditBox
         {
             Mode = BindingMode.OneWay
         });
+        ErrorCellForegroundConverter.FollowBackground(textTotalLengthLabelOriginal);
         textEditGrid.Add(textTotalLengthLabelOriginal, 2, 1);
         textTotalLengthLabelOriginal.Bind(Visual.IsVisibleProperty, new Binding(nameof(vm.ShowColumnOriginalText))
         {
@@ -2476,7 +2482,18 @@ public static partial class InitListViewAndEditBox
         var border = new Border
         {
             Padding = new Thickness(4, 2),
-            [!Border.BackgroundProperty] = MakeErrorCellBackgroundBinding(brushProperty),
+            [!Border.BackgroundProperty] = MakeErrorCellBinding(brushProperty, SelectedRowErrorBrushConverter.Instance),
+        };
+
+        // A binding directly on Foreground falls back to black after the error clears
+        // (#17612). Keep the binding on a separate property so ClearValue restores both
+        // inherited colors and themes that style TextBlock.Foreground directly.
+        border.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Decorator.ChildProperty && e.NewValue is TextBlock textBlock)
+            {
+                textBlock[!ErrorForegroundProperty] = MakeErrorCellBinding(brushProperty, ErrorCellForegroundConverter.Instance);
+            }
         };
 
         // A non-null placeholder, or the tooltip service never raises the opening event.
@@ -2499,11 +2516,29 @@ public static partial class InitListViewAndEditBox
         return border;
     }
 
-    private static MultiBinding MakeErrorCellBackgroundBinding(string brushProperty)
+    private static readonly AttachedProperty<IBrush?> ErrorForegroundProperty =
+        AvaloniaProperty.RegisterAttached<TextBlock, IBrush?>("ErrorForeground", typeof(InitListViewAndEditBox));
+
+    static InitListViewAndEditBox()
+    {
+        ErrorForegroundProperty.Changed.AddClassHandler<TextBlock>((text, e) =>
+        {
+            if (e.NewValue is IBrush brush)
+            {
+                text.Foreground = brush;
+            }
+            else
+            {
+                text.ClearValue(TextBlock.ForegroundProperty);
+            }
+        });
+    }
+
+    private static MultiBinding MakeErrorCellBinding(string brushProperty, IMultiValueConverter converter)
     {
         return new MultiBinding
         {
-            Converter = SelectedRowErrorBrushConverter.Instance,
+            Converter = converter,
             Bindings =
             {
                 new Binding(brushProperty) { Mode = BindingMode.OneWay },
@@ -3131,6 +3166,9 @@ public static partial class InitListViewAndEditBox
         // Drag a selection out of one edit box and drop it into the other, or move it within
         // the same box - as SE4's edit boxes allowed (#14534).
         TextBoxTextDragDrop.Attach(textBox);
+
+        // Up on the first line goes to the start, Down on the last line to the end (#17555).
+        TextBoxVerticalEdgeNavigation.Attach(textBox);
 
         // A command replacing the text must not leave the old selection range behind - the
         // next "surround with" would then only work on that stale part (#17052).

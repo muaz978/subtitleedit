@@ -6,8 +6,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Nikse.SubtitleEdit.UiLogic.AudioToText;
 using Nikse.SubtitleEdit.Core.Common;
-using Nikse.SubtitleEdit.Core.ContainerFormats.Matroska;
 using Nikse.SubtitleEdit.Core.SubtitleFormats;
+using Nikse.SubtitleEdit.Features.Edit.MultipleReplace;
 using Nikse.SubtitleEdit.Features.Shared;
 using Nikse.SubtitleEdit.Features.Shared.GetAudioClips;
 using Nikse.SubtitleEdit.Features.Shared.PromptFilesSaved;
@@ -133,6 +133,16 @@ public partial class SpeechToTextViewModel : ObservableObject
     [ObservableProperty] private bool _dashScopeSttEnableWords;
     [ObservableProperty] private int _dashScopeSttTimeoutSeconds;
     public ObservableCollection<string> DashScopeSttRegions { get; } = new(new[] { "international", "china" });
+
+    [ObservableProperty] private bool _isAzureSttVisible;
+    [ObservableProperty] private string? _azureSttApiKey;
+    [ObservableProperty] private string? _azureSttRegion;
+    [ObservableProperty] private string? _azureSttModel;
+    [ObservableProperty] private string? _azureSttLanguage;
+    [ObservableProperty] private bool _azureSttDiarization;
+    [ObservableProperty] private string? _azureSttPhraseList;
+    [ObservableProperty] private int _azureSttTimeoutSeconds;
+    public ObservableCollection<string> AzureSttModels { get; } = new(new[] { "MAI-Transcribe-2.5", "MAI-Transcribe-2", "standard" });
 
     [ObservableProperty] private bool _isGoogleCloudSttVisible;
     [ObservableProperty] private string? _googleCloudSttKeyFile;
@@ -275,7 +285,8 @@ public partial class SpeechToTextViewModel : ObservableObject
         _fileHelper = fileHelper;
         _folderHelper = folderHelper;
 
-        Engines = [new WhisperCppEngine()];
+        // CrispASR first: it is the default engine (SeAudioToText.WhisperChoice) and hosts most models.
+        Engines = [new CrispAsrEngine(), new WhisperCppEngine()];
         if (OperatingSystem.IsWindows())
         {
             Engines.Add(new WhisperEnginePurfviewFasterWhisperXxl());
@@ -323,6 +334,7 @@ public partial class SpeechToTextViewModel : ObservableObject
         Engines.Add(new OpenRouterSttEngine());
         Engines.Add(new DashScopeQwen3SttEngine());
         Engines.Add(new GoogleCloudSttEngine());
+        Engines.Add(new AzureSttEngine());
 
         if (OperatingSystem.IsWindows() ||
             OperatingSystem.IsLinux() ||
@@ -330,8 +342,6 @@ public partial class SpeechToTextViewModel : ObservableObject
         {
             Engines.Add(new Qwen3AsrCppEngine());
         }
-
-        Engines.Add(new CrispAsrEngine());
 
         SelectedEngine = Engines[0];
 
@@ -426,6 +436,14 @@ public partial class SpeechToTextViewModel : ObservableObject
         DashScopeSttEnableWords = Se.Settings.Tools.DashScopeSttEnableWords;
         DashScopeSttTimeoutSeconds = Se.Settings.Tools.DashScopeSttTimeoutSeconds;
 
+        AzureSttApiKey = Se.Settings.Tools.AzureSttApiKey;
+        AzureSttRegion = Se.Settings.Tools.AzureSttRegion;
+        AzureSttModel = AzureSttModels.Contains(Se.Settings.Tools.AzureSttModel) ? Se.Settings.Tools.AzureSttModel : AzureSttModels[0];
+        AzureSttLanguage = Se.Settings.Tools.AzureSttLanguage;
+        AzureSttDiarization = Se.Settings.Tools.AzureSttDiarization;
+        AzureSttPhraseList = Se.Settings.Tools.AzureSttPhraseList;
+        AzureSttTimeoutSeconds = Se.Settings.Tools.AzureSttTimeoutSeconds;
+
         GoogleCloudSttKeyFile = Se.Settings.Tools.GoogleCloudSttKeyFile;
         GoogleCloudSttRegion = Se.Settings.Tools.GoogleCloudSttRegion;
         GoogleCloudSttModel = Se.Settings.Tools.GoogleCloudSttModel;
@@ -465,6 +483,11 @@ public partial class SpeechToTextViewModel : ObservableObject
 
         Parameters = GetEffectiveSelectedEngine().CommandLineParameter;
 
+        // The language picked above came from Engines[0]'s list, not the restored engine's: when
+        // that first engine lacks the remembered language (CrispASR/Cohere has no Latvian), it fell
+        // to English, EngineChanged kept it as the "in-session choice" and saved it over the
+        // remembered one (#17613). Let EngineChanged restore the saved code against the real list.
+        SelectedLanguage = null;
         EngineChanged();
     }
 
@@ -528,6 +551,14 @@ public partial class SpeechToTextViewModel : ObservableObject
         Se.Settings.Tools.DashScopeSttRegion = DashScopeSttRegion ?? "international";
         Se.Settings.Tools.DashScopeSttEnableWords = DashScopeSttEnableWords;
         Se.Settings.Tools.DashScopeSttTimeoutSeconds = DashScopeSttTimeoutSeconds;
+
+        Se.Settings.Tools.AzureSttApiKey = AzureSttApiKey?.Trim() ?? string.Empty;
+        Se.Settings.Tools.AzureSttRegion = AzureSttRegion?.Trim() ?? string.Empty;
+        Se.Settings.Tools.AzureSttModel = AzureSttModel ?? "MAI-Transcribe-2.5";
+        Se.Settings.Tools.AzureSttLanguage = AzureSttLanguage?.Trim() ?? string.Empty;
+        Se.Settings.Tools.AzureSttDiarization = AzureSttDiarization;
+        Se.Settings.Tools.AzureSttPhraseList = AzureSttPhraseList ?? string.Empty;
+        Se.Settings.Tools.AzureSttTimeoutSeconds = AzureSttTimeoutSeconds;
 
         Se.Settings.Tools.GoogleCloudSttKeyFile = GoogleCloudSttKeyFile ?? string.Empty;
         Se.Settings.Tools.GoogleCloudSttRegion = GoogleCloudSttRegion ?? "us";
@@ -1104,7 +1135,7 @@ public partial class SpeechToTextViewModel : ObservableObject
     /// was the crispasr v0.8.29 GPU packages, built with AVX-512 against a CI runner that had it
     /// (CrispASR #374) - every CPU without AVX-512 got this on the CUDA/Vulkan build while the CPU
     /// build ran fine, so naming the installed package is most of the answer. That build flaw is
-    /// fixed from v0.8.30 (SE now pins v0.8.56), but the message still earns its keep: a pre-AVX2 CPU
+    /// fixed from v0.8.30 (SE now pins v0.8.59), but the message still earns its keep: a pre-AVX2 CPU
     /// hits the same silent death on the AVX2 CPU package, and an install predating the pin bump
     /// keeps the broken GPU binary until the user downloads the engine again.
     /// </summary>
@@ -1676,16 +1707,24 @@ public partial class SpeechToTextViewModel : ObservableObject
                 }
             });
 
+            // Engines report status lines (model, language, segment count) here. Without it
+            // the console log stayed empty for every online engine but streaming OpenAI (#17467).
+            // OpenAiSttService reports streamed text deltas on this channel instead, and its
+            // segments are already logged via segmentProgress, so it gets none.
+            IProgress<string>? statusProgress = service is OpenAiSttService
+                ? null
+                : new Progress<string>(s => LogToConsole(s));
+
             var audioSizeBytes = new FileInfo(audioFileName).Length;
             var exceedsDurationCap = engine.MaxChunkSeconds > 0 && _videoInfo.TotalSeconds > engine.MaxChunkSeconds;
             if ((audioSizeBytes > engine.UploadThresholdBytes || exceedsDurationCap) && _videoInfo.TotalSeconds > 0)
             {
                 LogToConsole($"Audio file is {audioSizeBytes / (1024 * 1024)} MB — splitting into chunks to stay under the upload cap");
-                await TranscribeInChunksAsync(service, engine, audioFileName, language, subtitle, segmentProgress, cancellationToken);
+                await TranscribeInChunksAsync(service, engine, audioFileName, language, subtitle, segmentProgress, cancellationToken, statusProgress);
             }
             else
             {
-                var response = await service.TranscribeAsync(audioFileName, language, null, segmentProgress, cancellationToken);
+                var response = await service.TranscribeAsync(audioFileName, language, statusProgress, segmentProgress, cancellationToken);
                 RememberDetectedLanguage(response);
                 IngestTranscriptionResponse(
                     response,
@@ -1971,7 +2010,8 @@ public partial class SpeechToTextViewModel : ObservableObject
         string? language,
         Subtitle subtitle,
         IProgress<OpenAiCompatibleSegment> segmentProgress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IProgress<string>? statusProgress = null)
     {
         var totalSeconds = _videoInfo.TotalSeconds;
         var fileSize = new FileInfo(audioFileName).Length;
@@ -2043,7 +2083,7 @@ public partial class SpeechToTextViewModel : ObservableObject
                 }
 
                 var chunkResponse = await service.TranscribeAsync(
-                    chunkPath, language, null, offsettingProgress, cancellationToken);
+                    chunkPath, language, statusProgress, offsettingProgress, cancellationToken);
 
                 RememberDetectedLanguage(chunkResponse);
                 IngestTranscriptionResponse(
@@ -2482,6 +2522,8 @@ public partial class SpeechToTextViewModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(languageCode))
         {
+            // Multiple replace needs no language - the user's corrections still apply.
+            ApplyMultipleReplace(transcript);
             return transcript;
         }
 
@@ -2531,7 +2573,33 @@ public partial class SpeechToTextViewModel : ObservableObject
         _qualityReport = postProcessor.QualityReport;
         LogToConsole(_qualityReport.ToLogString());
 
+        // Before Fix common errors, so the user's corrections (product names, terms) are in place
+        // when the casing/punctuation rules run.
+        ApplyMultipleReplace(transcript);
+
+        if (DoPostProcessing && settings.WhisperPostProcessingFixCommonErrors)
+        {
+            var fceLanguage = DoTranslateToEnglish ? "en" : languageCode;
+            var fixCount = SpeechToTextFixCommonErrors.Fix(transcript, fceLanguage, settings.WhisperPostProcessingFixCommonErrorsProfile);
+            LogToConsole($"{Se.Language.General.FixCommonErrors}: {fixCount}");
+        }
+
         return transcript;
+    }
+
+    /// <summary>
+    /// Runs the saved Multiple replace rules on the transcript when that post-processing option is
+    /// on (#17588) - text only, timings untouched.
+    /// </summary>
+    private void ApplyMultipleReplace(Subtitle transcript)
+    {
+        if (!DoPostProcessing || !Se.Settings.Tools.AudioToText.WhisperPostProcessingMultipleReplace)
+        {
+            return;
+        }
+
+        var changedLines = new MultipleReplaceApplier("Speech-to-text, multiple replace").Apply(transcript);
+        LogToConsole($"{Se.Language.General.MultipleReplace}: {changedLines}");
     }
 
     /// <summary>
@@ -2548,6 +2616,7 @@ public partial class SpeechToTextViewModel : ObservableObject
             OpenRouterSttEngine => Se.Settings.Tools.OpenRouterSttLanguage,
             DashScopeQwen3SttEngine => Se.Settings.Tools.DashScopeSttLanguage,
             GoogleCloudSttEngine => Se.Settings.Tools.GoogleCloudSttLanguage,
+            AzureSttEngine => Se.Settings.Tools.AzureSttLanguage,
             OpenAiCompatibleSttEngine => Se.Settings.Tools.OpenAiCompatibleSttLanguage,
             _ => null,
         };
@@ -3867,6 +3936,9 @@ public partial class SpeechToTextViewModel : ObservableObject
                 viewModal.CueMaxCps = Se.Settings.Tools.AudioToText.WhisperCueMaxCps;
                 viewModal.VocabularyPrompt = Se.Settings.Tools.AudioToText.WhisperVocabularyPrompt;
                 viewModal.BeamSize = Se.Settings.Tools.AudioToText.WhisperBeamSize;
+                viewModal.FixCommonErrors = Se.Settings.Tools.AudioToText.WhisperPostProcessingFixCommonErrors;
+                viewModal.SetFixCommonErrorsProfile(Se.Settings.Tools.AudioToText.WhisperPostProcessingFixCommonErrorsProfile);
+                viewModal.MultipleReplace = Se.Settings.Tools.AudioToText.WhisperPostProcessingMultipleReplace;
             });
 
         if (vm.OkPressed)
@@ -3889,6 +3961,9 @@ public partial class SpeechToTextViewModel : ObservableObject
             Se.Settings.Tools.AudioToText.WhisperCueMaxCps = vm.CueMaxCps;
             Se.Settings.Tools.AudioToText.WhisperVocabularyPrompt = vm.VocabularyPrompt ?? string.Empty;
             Se.Settings.Tools.AudioToText.WhisperBeamSize = vm.BeamSize;
+            Se.Settings.Tools.AudioToText.WhisperPostProcessingFixCommonErrors = vm.FixCommonErrors;
+            Se.Settings.Tools.AudioToText.WhisperPostProcessingFixCommonErrorsProfile = vm.SelectedFixCommonErrorsProfile ?? string.Empty;
+            Se.Settings.Tools.AudioToText.WhisperPostProcessingMultipleReplace = vm.MultipleReplace;
         }
     }
 
@@ -4846,7 +4921,8 @@ public partial class SpeechToTextViewModel : ObservableObject
         if (engine is ICrispAsrEngine crispAsrEngine)
         {
             var exe = crispAsrEngine.GetExecutable();
-            var crispArgs = crispAsrEngine.CommandLineParameter;
+            // "Single words" is Subtitle Edit's own switch - crispasr would reject it.
+            var crispArgs = CrispAsrHighlightWords.RemoveSeSwitches(crispAsrEngine.CommandLineParameter);
             var crispModel = crispAsrEngine.GetModelForCmdLine(model);
             var langCode = SelectedLanguage?.Code ?? crispAsrEngine.DefaultLanguage;
             if (crispAsrEngine is CrispAsrGigaAm)
@@ -5353,7 +5429,8 @@ public partial class SpeechToTextViewModel : ObservableObject
                     // request body, so OpenAI's 25 MB limit (the reason the other online
                     // engines compress to ~32 kbit/s) does not apply. Send it lossless: an
                     // 18 minute chunk is about 20 MB as flac, which is nothing for a bucket.
-                    : effectiveEngine is GoogleCloudSttEngine
+                    // Azure takes up to 250 MB per request, so flac fits easily too.
+                    : effectiveEngine is GoogleCloudSttEngine or AzureSttEngine
                         ? "flac"
                         : "mp3")
             : "wav";
@@ -5889,6 +5966,7 @@ public partial class SpeechToTextViewModel : ObservableObject
         IsOpenRouterSttVisible = engine is OpenRouterSttEngine;
         IsDashScopeSttVisible = engine is DashScopeQwen3SttEngine;
         IsGoogleCloudSttVisible = engine is GoogleCloudSttEngine;
+        IsAzureSttVisible = engine is AzureSttEngine;
         IsAdvancedSettingsVisible = !isOnlineSttEngine;
 
         UpdateTranslateVisibility();

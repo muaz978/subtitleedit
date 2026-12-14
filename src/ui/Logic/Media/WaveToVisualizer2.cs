@@ -258,24 +258,6 @@ public class WaveHeader2
     }
 }
 
-[StructLayout(LayoutKind.Sequential)]
-public struct WavePeak2
-{
-    public readonly short Max;
-    public readonly short Min;
-
-    public WavePeak2(short max, short min)
-    {
-        Max = max;
-        Min = min;
-    }
-
-    public int Abs
-    {
-        get { return Math.Max(Math.Abs((int)Max), Math.Abs((int)Min)); }
-    }
-}
-
 /// <summary>
 /// Writes a waveform/spectrogram cache file through a temp file in the same folder, so the
 /// destination only ever exists complete.
@@ -332,7 +314,7 @@ internal static class WaveCacheFile
     }
 }
 
-public class WavePeakData2
+public class WavePeakData2 : IWavePeakSource
 {
     public WavePeakData2(int sampleRate, IList<WavePeak2> peaks)
     {
@@ -451,6 +433,29 @@ public class WavePeakData2
         }
 
         return highest;
+    }
+
+    /// <summary>
+    /// The cached peaks of a video, or null when none have been generated (or the cache file
+    /// cannot be read). For tools opened while the main window's layout has no waveform.
+    /// </summary>
+    public static WavePeakData2? TryFromCache(string videoFileName, int trackNumber = -1)
+    {
+        if (string.IsNullOrEmpty(videoFileName))
+        {
+            return null;
+        }
+
+        try
+        {
+            var peakFileName = WavePeakGenerator2.GetPeakWaveFileName(videoFileName, trackNumber);
+            return File.Exists(peakFileName) ? FromDisk(peakFileName) : null;
+        }
+        catch (Exception exception)
+        {
+            Se.LogError(exception, "Reading cached waveform peaks failed");
+            return null;
+        }
     }
 
     public static WavePeakData2 FromDisk(string peakFileName)
