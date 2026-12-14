@@ -8,7 +8,7 @@
     "test:frames": "node tests/frames.cjs"
   },
   "dependencies": {
-    "@huggingface/transformers": "3.8.1",
+    "@huggingface/transformers": "4.3.2",
     "mediabunny": "1.66.7"
   },
   "devDependencies": {
